@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
+import { IdentityVerificationCard } from "@/components/identity/identity-verification-card";
 
 export default function SettingsPage() {
   return (
@@ -80,6 +81,9 @@ export default function SettingsPage() {
             </Button>
           </CardFooter>
         </Card>
+
+        {/* Identity Verification (Persona) */}
+        <IdentityVerificationCard />
 
         {/* Verification Privacy */}
         <Card>

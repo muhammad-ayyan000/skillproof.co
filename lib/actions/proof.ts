@@ -83,7 +83,7 @@ export async function getPublicProofProfile(username: string): Promise<ProofProf
     };
   }
 
-  // 4. Cross-reference attempts to build whitelisted PublicVerifiedSkill items
+  // 4. Cross-reference attempts and certificates to build whitelisted PublicVerifiedSkill items
   const skillIds = verifiedSkillsData.map((s: { id: string }) => s.id);
 
   const { data: attemptsData } = await supabase
@@ -93,6 +93,12 @@ export async function getPublicProofProfile(username: string): Promise<ProofProf
     .eq("user_id", profile.user_id)
     .eq("status", "passed")
     .order("updated_at", { ascending: false });
+
+  const { data: certsData } = await supabase
+    .from("certificates")
+    .select("skill_id, certificate_number")
+    .in("skill_id", skillIds)
+    .eq("user_id", profile.user_id);
 
   type AttemptRow = NonNullable<typeof attemptsData>[number];
   const attemptsBySkill: Record<string, AttemptRow> = {};
@@ -104,37 +110,48 @@ export async function getPublicProofProfile(username: string): Promise<ProofProf
     }
   }
 
+  const certsBySkill: Record<string, string> = {};
+  if (certsData) {
+    for (const cert of certsData) {
+      if (cert.skill_id && cert.certificate_number) {
+        certsBySkill[cert.skill_id] = cert.certificate_number;
+      }
+    }
+  }
+
   const verifiedSkills: PublicVerifiedSkill[] = verifiedSkillsData.map(
     (skill: { id: string; name: string; category: string; score: number | null; updated_at: string }) => {
-    const attempt = attemptsBySkill[skill.id];
-    const evaluation = (attempt?.evaluation as AssessmentEvaluation) || {};
-    const proof = evaluation.project_proof;
-    const projectVerification = evaluation.project_verification;
+      const attempt = attemptsBySkill[skill.id];
+      const evaluation = (attempt?.evaluation as AssessmentEvaluation) || {};
+      const proof = evaluation.project_proof;
+      const projectVerification = evaluation.project_verification;
 
-    const mcqScore = typeof evaluation.score === "number" ? evaluation.score : 0;
-    const projectScore =
-      typeof projectVerification?.overall_project_score === "number"
-        ? projectVerification.overall_project_score
-        : 0;
+      const mcqScore = typeof evaluation.score === "number" ? evaluation.score : 0;
+      const projectScore =
+        typeof projectVerification?.overall_project_score === "number"
+          ? projectVerification.overall_project_score
+          : 0;
 
-    const finalScore =
-      typeof evaluation.final_verification_score === "number"
-        ? evaluation.final_verification_score
-        : skill.score ?? Math.round(mcqScore * 0.6 + projectScore * 0.4);
+      const finalScore =
+        typeof evaluation.final_verification_score === "number"
+          ? evaluation.final_verification_score
+          : skill.score ?? Math.round(mcqScore * 0.6 + projectScore * 0.4);
 
-    return {
-      name: skill.name,
-      category: skill.category,
-      finalScore,
-      mcqScore,
-      projectScore,
-      projectTitle: proof?.project_title || `${skill.name} Technical Implementation`,
-      projectDescription: proof?.project_description || "Demonstrated practical engineering competency via verified code evidence.",
-      projectUrl: proof?.project_url || "",
-      evidenceType: proof?.evidence_type || "github_repo",
-      verifiedAt: proof?.submitted_at || attempt?.submitted_at || skill.updated_at,
-    };
-  });
+      return {
+        name: skill.name,
+        category: skill.category,
+        finalScore,
+        mcqScore,
+        projectScore,
+        projectTitle: proof?.project_title || `${skill.name} Technical Implementation`,
+        projectDescription: proof?.project_description || "Demonstrated practical engineering competency via verified code evidence.",
+        projectUrl: proof?.project_url || "",
+        evidenceType: proof?.evidence_type || "github_repo",
+        verifiedAt: proof?.submitted_at || attempt?.submitted_at || skill.updated_at,
+        certificateNumber: certsBySkill[skill.id] || null,
+      };
+    }
+  );
 
   return {
     error: null,

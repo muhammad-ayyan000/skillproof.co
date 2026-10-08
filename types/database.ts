@@ -518,6 +518,117 @@ export interface Database {
           created_at?: string;
         };
       };
+      identity_verifications: {
+        Row: {
+          id: string;
+          user_id: string;
+          provider: string;
+          provider_verification_id: string | null;
+          status: "unverified" | "pending" | "verified" | "rejected" | "needs_review";
+          verified_name: string | null;
+          country_code: string | null;
+          submitted_at: string | null;
+          verified_at: string | null;
+          rejection_reason: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          provider: string;
+          provider_verification_id?: string | null;
+          status?: "unverified" | "pending" | "verified" | "rejected" | "needs_review";
+          verified_name?: string | null;
+          country_code?: string | null;
+          submitted_at?: string | null;
+          verified_at?: string | null;
+          rejection_reason?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          provider?: string;
+          provider_verification_id?: string | null;
+          status?: "unverified" | "pending" | "verified" | "rejected" | "needs_review";
+          verified_name?: string | null;
+          country_code?: string | null;
+          submitted_at?: string | null;
+          verified_at?: string | null;
+          rejection_reason?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+      };
+      identity_webhook_events: {
+        Row: {
+          id: string;
+          event_id: string;
+          provider: string;
+          event_name: string;
+          inquiry_id: string | null;
+          user_id: string | null;
+          status: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          event_id: string;
+          provider?: string;
+          event_name: string;
+          inquiry_id?: string | null;
+          user_id?: string | null;
+          status?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          event_id?: string;
+          provider?: string;
+          event_name?: string;
+          inquiry_id?: string | null;
+          user_id?: string | null;
+          status?: string | null;
+          created_at?: string;
+        };
+      };
+      verification_audit_events: {
+        Row: {
+          id: string;
+          user_id: string;
+          skill_id: string | null;
+          assessment_attempt_id: string | null;
+          certificate_id: string | null;
+          event_type: string;
+          event_at: string;
+          metadata_safe: Json;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          skill_id?: string | null;
+          assessment_attempt_id?: string | null;
+          certificate_id?: string | null;
+          event_type: string;
+          event_at?: string;
+          metadata_safe?: Json;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          skill_id?: string | null;
+          assessment_attempt_id?: string | null;
+          certificate_id?: string | null;
+          event_type?: string;
+          event_at?: string;
+          metadata_safe?: Json;
+          created_at?: string;
+        };
+      };
     };
     Views: {
       [_ in never]: never;
@@ -540,6 +651,80 @@ export type SkillRow = Database["public"]["Tables"]["skills"]["Row"];
 export type AssessmentRow = Database["public"]["Tables"]["assessments"]["Row"];
 export type AssessmentAttemptRow = Database["public"]["Tables"]["assessment_attempts"]["Row"];
 export type CertificateRow = Database["public"]["Tables"]["certificates"]["Row"];
+export type IdentityVerificationRow = Database["public"]["Tables"]["identity_verifications"]["Row"];
+export type IdentityWebhookEventRow = Database["public"]["Tables"]["identity_webhook_events"]["Row"];
+export type VerificationAuditEventRow = Database["public"]["Tables"]["verification_audit_events"]["Row"];
+
+export type VerificationEventType =
+  | "identity_verified"
+  | "assessment_started"
+  | "assessment_completed"
+  | "assessment_passed"
+  | "assessment_failed"
+  | "project_proof_submitted"
+  | "project_evaluated"
+  | "skill_verified"
+  | "certificate_issued";
+
+export interface SkillVerificationTimelineItem {
+  eventType: VerificationEventType | string;
+  label: string;
+  timestamp: string;
+  description: string;
+}
+
+export interface SkillVerificationEvidenceDTO {
+  skillId: string;
+  skillName: string;
+  category: string;
+  skillStatus: SkillVerificationStatus;
+  verifiedAt: string | null;
+  finalScore: number | null;
+  integrityStatus: "valid" | "INTEGRITY_REVIEW_REQUIRED";
+  integrityWarnings: string[];
+  identity: {
+    status: "unverified" | "pending" | "verified" | "rejected" | "needs_review";
+    verified: boolean;
+    verifiedAt: string | null;
+    provider: string;
+  };
+  assessment: {
+    attemptId: string | null;
+    status: string | null;
+    startedAt: string | null;
+    completedAt: string | null;
+    mcqScore: number | null;
+    criticalPassed: boolean | null;
+  } | null;
+  projectProof: {
+    submitted: boolean;
+    submittedAt: string | null;
+    projectTitle: string | null;
+    projectUrl: string | null;
+    evidenceType: string | null;
+  } | null;
+  evaluation: {
+    status: "verified" | "rejected" | "pending_project" | "failed_mcq" | "none";
+    score: number | null;
+    evaluatedAt: string | null;
+    confidence: number | null;
+    skillRelevanceScore: number | null;
+  } | null;
+  certificate: {
+    issued: boolean;
+    id: string | null;
+    certificateNumber: string | null;
+    issuedAt: string | null;
+    isValid: boolean | null;
+  } | null;
+  timeline: SkillVerificationTimelineItem[];
+}
+
+export interface SkillVerificationEvidenceResult {
+  success: boolean;
+  error: string | null;
+  data: SkillVerificationEvidenceDTO | null;
+}
 
 export interface SkillEvidenceLink {
   id: string;
@@ -693,6 +878,8 @@ export interface PublicVerifiedSkill {
   projectUrl: string;
   evidenceType: string;
   verifiedAt: string;
+  /** Public certificate number, if a valid certificate has been issued. */
+  certificateNumber: string | null;
 }
 
 export interface PublicProofProfile {

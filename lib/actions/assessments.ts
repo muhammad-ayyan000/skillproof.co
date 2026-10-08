@@ -16,6 +16,8 @@ import {
 import { getCompetencyBlueprint } from "@/lib/ai/blueprints";
 import { getAssessmentProvider } from "@/lib/ai/assessment-provider";
 import { issueCertificate } from "@/lib/actions/certificates";
+import { requireVerifiedIdentity } from "@/lib/identity";
+import { recordVerificationAuditEvent } from "@/lib/audit/verification-audit";
 
 export interface ActionResult<T = unknown> {
   error: string | null;
@@ -125,6 +127,8 @@ export async function getAvailableAssessments(): Promise<{
 
     const now = Date.now();
 
+    const identityCheck = await requireVerifiedIdentity(user.id);
+
     const result = skills.map((skill: SkillRow) => {
       const blueprint = getCompetencyBlueprint(skill.name, skill.category);
       const evCount = evidenceCountMap[skill.id] || 0;
@@ -136,7 +140,10 @@ export async function getAvailableAssessments(): Promise<{
       let canAttempt = true;
       let reason: string | undefined;
 
-      if (skill.status === "verified") {
+      if (!identityCheck.verified) {
+        canAttempt = false;
+        reason = "Identity verification required (Verify in Settings or Profile).";
+      } else if (skill.status === "verified") {
         canAttempt = false;
         reason = "Skill is already verified.";
       } else if (dailyAttemptsRemaining <= 0) {
@@ -263,6 +270,15 @@ async function _startAssessmentAttemptImpl(
 
   if (userError || !user) {
     return { error: "Not authenticated.", success: false };
+  }
+
+  // 0. Identity Verification Gate (Requirement 11)
+  const identityCheck = await requireVerifiedIdentity(user.id);
+  if (!identityCheck.verified) {
+    return {
+      error: "Identity verification is required before starting protected assessments. Please verify your identity in Settings or Profile.",
+      success: false,
+    };
   }
 
   // 1. Verify Skill Ownership
@@ -434,6 +450,20 @@ async function _startAssessmentAttemptImpl(
         .eq("user_id", user.id);
     }
 
+    // Requirement 9: Record assessment_started audit event
+    await recordVerificationAuditEvent({
+      userId: user.id,
+      skillId: skill.id,
+      assessmentAttemptId: newAttempt.id,
+      eventType: "assessment_started",
+      metadataSafe: {
+        skill_name: skill.name,
+        category: skill.category,
+        duration_minutes: blueprint.durationMinutes,
+      },
+      client: supabase,
+    });
+
     revalidatePath("/dashboard/skills");
     revalidatePath("/dashboard/assessments");
 
@@ -567,6 +597,12 @@ export async function submitAssessmentAttempt(
     return { error: "Not authenticated.", success: false };
   }
 
+  // 0. Identity Verification Gate (Requirement 8)
+  const identityCheck = await requireVerifiedIdentity(user.id);
+  if (!identityCheck.verified) {
+    return { error: "IDENTITY_VERIFICATION_REQUIRED", success: false };
+  }
+
   // 1. Fetch Attempt with Server-Only Grading Manifest
   const { data: attempt, error: attemptError } = await supabase
     .from("assessment_attempts")
@@ -579,7 +615,7 @@ export async function submitAssessmentAttempt(
       expires_at,
       generated_questions,
       grading_manifest,
-      skill:skills(id, name, category, status)
+      skill:skills(id, name, category, status, user_id)
     `)
     .eq("id", attemptId)
     .eq("user_id", user.id)
@@ -739,6 +775,32 @@ export async function submitAssessmentAttempt(
       .eq("user_id", user.id);
   }
 
+  // Requirement 9: Record assessment completion and outcome audit events
+  await recordVerificationAuditEvent({
+    userId: user.id,
+    skillId: skill.id,
+    assessmentAttemptId: attempt.id,
+    eventType: "assessment_completed",
+    metadataSafe: {
+      score: finalScore,
+      passed,
+      critical_passed: criticalPassed,
+    },
+    client: supabase,
+  });
+
+  await recordVerificationAuditEvent({
+    userId: user.id,
+    skillId: skill.id,
+    assessmentAttemptId: attempt.id,
+    eventType: passed ? "assessment_passed" : "assessment_failed",
+    metadataSafe: {
+      score: finalScore,
+      passed,
+    },
+    client: supabase,
+  });
+
   // Revalidate relevant pages
   revalidatePath("/dashboard/skills");
   revalidatePath("/dashboard/assessments");
@@ -767,6 +829,12 @@ export async function submitProjectProof(
     return { error: "Not authenticated.", success: false };
   }
 
+  // 0. Identity Verification Gate (Requirement 8)
+  const identityCheck = await requireVerifiedIdentity(user.id);
+  if (!identityCheck.verified) {
+    return { error: "IDENTITY_VERIFICATION_REQUIRED", success: false };
+  }
+
   if (!proof.project_title?.trim() || proof.project_title.trim().length < 2) {
     return { error: "Please provide a valid project title.", success: false };
   }
@@ -792,7 +860,7 @@ export async function submitProjectProof(
       status,
       score,
       evaluation,
-      skill:skills(id, name, category, status)
+      skill:skills(id, name, category, status, user_id)
     `)
     .eq("id", attemptId)
     .eq("user_id", user.id)
@@ -800,6 +868,11 @@ export async function submitProjectProof(
 
   if (attemptError || !attempt) {
     return { error: "Assessment attempt not found or access denied.", success: false };
+  }
+
+  const skill = attempt.skill as unknown as (SkillRow & { user_id?: string });
+  if (skill.user_id && skill.user_id !== user.id) {
+    return { error: "Unauthorized access to skill.", success: false };
   }
 
   if (attempt.status !== "passed") {
@@ -822,7 +895,6 @@ export async function submitProjectProof(
     };
   }
 
-  const skill = attempt.skill as unknown as SkillRow;
   const provider = getAssessmentProvider();
 
   // AI Evaluation of Project Proof
@@ -880,6 +952,32 @@ export async function submitProjectProof(
     };
   }
 
+  // Requirement 9: Record project proof submission and evaluation audit events
+  await recordVerificationAuditEvent({
+    userId: user.id,
+    skillId: skill.id,
+    assessmentAttemptId: attempt.id,
+    eventType: "project_proof_submitted",
+    metadataSafe: {
+      evidence_type: proof.evidence_type,
+      project_title: proof.project_title,
+    },
+    client: supabase,
+  });
+
+  await recordVerificationAuditEvent({
+    userId: user.id,
+    skillId: skill.id,
+    assessmentAttemptId: attempt.id,
+    eventType: "project_evaluated",
+    metadataSafe: {
+      project_score: projectScore,
+      verified: aiResult.verified,
+      final_score: finalVerificationScore,
+    },
+    client: supabase,
+  });
+
   // Update Skill status based on decision
   if (isFinalVerified) {
     const { error: skillUpdateError } = await supabase
@@ -899,6 +997,18 @@ export async function submitProjectProof(
         success: false,
       };
     }
+
+    // Requirement 9: Record skill_verified audit event
+    await recordVerificationAuditEvent({
+      userId: user.id,
+      skillId: skill.id,
+      assessmentAttemptId: attempt.id,
+      eventType: "skill_verified",
+      metadataSafe: {
+        final_score: finalVerificationScore,
+      },
+      client: supabase,
+    });
 
     // Automatically issue verified certificate immediately after skill verification
     const certResult = await issueCertificate(attempt.id);

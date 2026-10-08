@@ -13,6 +13,7 @@ import {
   Trash2,
   Layers,
   CheckCircle2,
+  FileSearch,
 } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
 import { Button } from "@/components/ui/button";
@@ -327,29 +328,51 @@ export default function SkillsPage() {
                   </div>
                 </CardContent>
 
-                <CardFooter className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2 dark:border-slate-800/80">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="w-full text-xs gap-1.5 h-8 font-medium"
-                    onClick={() => handleOpenProof(skill)}
-                  >
-                    <Layers className="h-3.5 w-3.5 text-slate-500" />
-                    <span>View Proof ({evCount})</span>
-                  </Button>
+                <CardFooter className="pt-2 border-t border-slate-100 flex flex-col gap-1.5 dark:border-slate-800/80">
+                  <div className="flex items-center gap-1.5 w-full">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="flex-1 text-xs gap-1.5 h-8 font-medium"
+                      onClick={() => handleOpenProof(skill)}
+                    >
+                      <Layers className="h-3.5 w-3.5 text-slate-500" />
+                      <span>Evidence ({evCount})</span>
+                    </Button>
 
-                  {skill.status !== "verified" && (
-                    <Link href="/dashboard/assessments" className="w-full">
-                      <Button
-                        variant="subtle"
-                        size="sm"
-                        className="w-full text-xs gap-1 h-8 text-indigo-600 hover:text-indigo-700 dark:text-indigo-400"
-                      >
-                        <span>Assessment</span>
-                        <ArrowRight className="h-3 w-3" />
-                      </Button>
-                    </Link>
-                  )}
+                    {skill.status !== "verified" && (
+                      <Link href="/dashboard/assessments" className="flex-1">
+                        <Button
+                          variant="subtle"
+                          size="sm"
+                          className="w-full text-xs gap-1 h-8 text-indigo-600 hover:text-indigo-700 dark:text-indigo-400"
+                        >
+                          <span>Assessment</span>
+                          <ArrowRight className="h-3 w-3" />
+                        </Button>
+                      </Link>
+                    )}
+                  </div>
+
+                  {/* Proof Details link — shown for all skills with evidence chain */}
+                  <Link href={`/dashboard/proof/${skill.id}`} className="w-full">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className={`w-full text-xs gap-1.5 h-7 ${
+                        skill.status === "verified"
+                          ? "text-emerald-700 hover:text-emerald-800 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-950/40"
+                          : "text-slate-500 hover:text-slate-700 dark:text-slate-400"
+                      }`}
+                    >
+                      {skill.status === "verified" ? (
+                        <ShieldCheck className="h-3.5 w-3.5" />
+                      ) : (
+                        <FileSearch className="h-3.5 w-3.5" />
+                      )}
+                      <span>View Proof Details</span>
+                    </Button>
+                  </Link>
                 </CardFooter>
               </Card>
             );

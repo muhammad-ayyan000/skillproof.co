@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { updateProfile } from "@/lib/actions/profile";
+import { IdentityVerificationCard } from "@/components/identity/identity-verification-card";
 import { Database } from "@/types/database";
 
 type ProfileRow = Database["public"]["Tables"]["profiles"]["Row"];
@@ -113,8 +114,8 @@ export function ProfileForm({ initialProfile }: ProfileFormProps) {
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
         {/* Profile Card Preview (1 col) */}
-        <div className="lg:col-span-1">
-          <Card className="border-slate-200 shadow-xs h-fit sticky top-20">
+        <div className="lg:col-span-1 space-y-6">
+          <Card className="border-slate-200 shadow-xs h-fit">
             <CardHeader className="text-center pb-2">
               <div className="mx-auto">
                 <Avatar fallbackText={initials} size="xl" className="h-20 w-20 text-xl mx-auto" />
@@ -171,6 +172,9 @@ export function ProfileForm({ initialProfile }: ProfileFormProps) {
               </div>
             </CardFooter>
           </Card>
+
+          {/* Identity Verification (Persona) */}
+          <IdentityVerificationCard />
         </div>
 
         {/* Edit Profile Form (2 cols) */}
