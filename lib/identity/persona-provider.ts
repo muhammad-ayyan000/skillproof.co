@@ -52,6 +52,10 @@ export class PersonaIdentityVerificationProvider implements IdentityVerification
   /**
    * Validates that required Persona credentials and template IDs are configured.
    */
+  validateConfiguration(): { apiKey: string; templateId: string; webhookSecret: string } {
+    return this.ensureConfigured();
+  }
+
   private ensureConfigured(): { apiKey: string; templateId: string; webhookSecret: string } {
     const apiKey = this.apiKey?.trim();
     const templateId = this.templateId?.trim();

@@ -10,6 +10,7 @@ import {
   IdentityVerificationSession,
   IdentityVerificationStatusResult,
   IdentityVerificationWebhookResult,
+  ProviderConfigurationError,
 } from "./types";
 
 /**
@@ -101,26 +102,73 @@ export { PersonaIdentityVerificationProvider } from "./persona-provider";
 /**
  * Resolves the configured identity verification provider.
  * Selection is environment-variable driven via IDENTITY_VERIFICATION_PROVIDER.
- * Defaults to "mock" if not specified or unrecognized.
+ *
+ * Production Rules:
+ * - Production (process.env.NODE_ENV === 'production') defaults strictly to 'persona'.
+ * - Mock provider is strictly prohibited in production unless explicitly enabled via
+ *   ALLOW_MOCK_IDENTITY="true" or ENABLE_MOCK_IDENTITY="true".
+ * - If Persona is selected (or defaulted to in production) and Persona configuration is missing,
+ *   it throws a clear server-side ProviderConfigurationError rather than silently falling back to mock.
  */
 export function getIdentityVerificationProvider(
   providerOverride?: string
 ): IdentityVerificationProvider {
-  const providerName = (
+  const isProduction = process.env.NODE_ENV === "production";
+  const explicitMockEnabled =
+    process.env.ENABLE_MOCK_IDENTITY === "true" ||
+    process.env.ALLOW_MOCK_IDENTITY === "true";
+
+  const rawConfiguredProvider = (
     providerOverride ||
     process.env.IDENTITY_VERIFICATION_PROVIDER ||
-    "mock"
+    ""
   )
     .toLowerCase()
     .trim();
 
-  switch (providerName) {
+  let targetProviderName: string;
+
+  if (rawConfiguredProvider) {
+    targetProviderName = rawConfiguredProvider;
+  } else if (isProduction) {
+    // Production environment ALWAYS defaults to persona
+    targetProviderName = "persona";
+  } else if (
+    process.env.PERSONA_API_KEY &&
+    process.env.PERSONA_INQUIRY_TEMPLATE_ID
+  ) {
+    // Development environment with Persona API key set defaults to persona
+    targetProviderName = "persona";
+  } else {
+    // Non-production default fallback
+    targetProviderName = "mock";
+  }
+
+  // Security Gate: Prevent mock provider in production unless explicitly authorized
+  if (targetProviderName === "mock" && isProduction && !explicitMockEnabled) {
+    throw new ProviderConfigurationError(
+      "Mock identity verification provider is strictly prohibited in production environments. Set IDENTITY_VERIFICATION_PROVIDER=persona and configure PERSONA_API_KEY."
+    );
+  }
+
+  switch (targetProviderName) {
     case "persona": {
       const { PersonaIdentityVerificationProvider } = require("./persona-provider");
-      return new PersonaIdentityVerificationProvider();
+      const provider = new PersonaIdentityVerificationProvider();
+      // Ensure Persona is validly configured; throws ProviderConfigurationError if missing required environment variables
+      provider.validateConfiguration();
+      return provider;
     }
+
     case "mock":
+      return new MockIdentityVerificationProvider();
+
     default:
+      if (isProduction && !explicitMockEnabled) {
+        throw new ProviderConfigurationError(
+          `Unrecognized identity verification provider '${targetProviderName}' in production.`
+        );
+      }
       return new MockIdentityVerificationProvider();
   }
 }

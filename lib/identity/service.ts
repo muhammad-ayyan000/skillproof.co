@@ -119,11 +119,14 @@ export class IdentityVerificationService {
             existingRecord.provider_verification_id
           );
         } catch (linkErr) {
-          console.warn("[IdentityVerificationService] Could not generate link for existing inquiry, generating new session", {
+          console.warn("[IdentityVerificationService] Could not generate one-time link for existing inquiry, using hosted inquiry URL", {
             userId: cleanUserId,
           });
+          if (existingRecord.provider === "persona" || this.provider.name === "persona") {
+            verificationUrl = `https://withpersona.com/verify?inquiry-id=${encodeURIComponent(existingRecord.provider_verification_id)}`;
+          }
         }
-      } else if (existingRecord.provider === "mock" || this.provider.name === "mock") {
+      } else if (existingRecord.provider === "mock" && this.provider.name === "mock") {
         verificationUrl = `https://verify.skillproof.internal/mock-session?providerVerificationId=${encodeURIComponent(existingRecord.provider_verification_id)}`;
       }
 
