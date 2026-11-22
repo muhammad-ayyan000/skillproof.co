@@ -48,14 +48,8 @@ describe("Requirement 8 — Skill Verification Gate (Identity + Assessment Resul
       return { success: false, skillStatus: "unverified", error: "Skill mismatch for assessment attempt." };
     }
 
-    // 1. Identity gate
-    if (params.identityStatus !== "verified") {
-      return {
-        success: false,
-        skillStatus: "unverified",
-        error: "IDENTITY_VERIFICATION_REQUIRED",
-      };
-    }
+    // 1. Identity gate decoupled while Persona is Coming Soon:
+    // Skill verification does not require identity verification
 
     // 2. Assessment completion gate
     if (params.attemptStatus !== "passed") {
@@ -90,7 +84,7 @@ describe("Requirement 8 — Skill Verification Gate (Identity + Assessment Resul
     };
   }
 
-  it("1. unverified identity cannot verify a skill", () => {
+  it("1. unverified identity can verify a skill when assessment thresholds pass (decoupled)", () => {
     const res = evaluateSkillVerificationTransition({
       identityStatus: "unverified",
       attemptUserId: "user_123",
@@ -103,12 +97,12 @@ describe("Requirement 8 — Skill Verification Gate (Identity + Assessment Resul
       projectVerified: true,
       skillRelevanceScore: 90,
     });
-    assert.strictEqual(res.success, false);
-    assert.strictEqual(res.skillStatus, "unverified");
-    assert.strictEqual(res.error, "IDENTITY_VERIFICATION_REQUIRED");
+    assert.strictEqual(res.success, true);
+    assert.strictEqual(res.skillStatus, "verified");
+    assert.strictEqual(res.error, null);
   });
 
-  it("2. pending identity cannot verify a skill", () => {
+  it("2. pending identity can verify a skill when assessment thresholds pass (decoupled)", () => {
     const res = evaluateSkillVerificationTransition({
       identityStatus: "pending",
       attemptUserId: "user_123",
@@ -121,12 +115,12 @@ describe("Requirement 8 — Skill Verification Gate (Identity + Assessment Resul
       projectVerified: true,
       skillRelevanceScore: 90,
     });
-    assert.strictEqual(res.success, false);
-    assert.strictEqual(res.skillStatus, "unverified");
-    assert.strictEqual(res.error, "IDENTITY_VERIFICATION_REQUIRED");
+    assert.strictEqual(res.success, true);
+    assert.strictEqual(res.skillStatus, "verified");
+    assert.strictEqual(res.error, null);
   });
 
-  it("3. rejected identity cannot verify a skill", () => {
+  it("3. rejected identity can verify a skill when assessment thresholds pass (decoupled)", () => {
     const res = evaluateSkillVerificationTransition({
       identityStatus: "rejected",
       attemptUserId: "user_123",
@@ -139,12 +133,12 @@ describe("Requirement 8 — Skill Verification Gate (Identity + Assessment Resul
       projectVerified: true,
       skillRelevanceScore: 90,
     });
-    assert.strictEqual(res.success, false);
-    assert.strictEqual(res.skillStatus, "unverified");
-    assert.strictEqual(res.error, "IDENTITY_VERIFICATION_REQUIRED");
+    assert.strictEqual(res.success, true);
+    assert.strictEqual(res.skillStatus, "verified");
+    assert.strictEqual(res.error, null);
   });
 
-  it("4. needs_review identity cannot verify a skill", () => {
+  it("4. needs_review identity can verify a skill when assessment thresholds pass (decoupled)", () => {
     const res = evaluateSkillVerificationTransition({
       identityStatus: "needs_review",
       attemptUserId: "user_123",
@@ -157,9 +151,9 @@ describe("Requirement 8 — Skill Verification Gate (Identity + Assessment Resul
       projectVerified: true,
       skillRelevanceScore: 90,
     });
-    assert.strictEqual(res.success, false);
-    assert.strictEqual(res.skillStatus, "unverified");
-    assert.strictEqual(res.error, "IDENTITY_VERIFICATION_REQUIRED");
+    assert.strictEqual(res.success, true);
+    assert.strictEqual(res.skillStatus, "verified");
+    assert.strictEqual(res.error, null);
   });
 
   it("5. verified identity + failed assessment cannot verify skill", () => {
@@ -239,10 +233,7 @@ describe("Requirement 8 — Certificate Issuance Gate", () => {
     certificateNumber?: string;
     error?: string;
   } {
-    // 1. Identity Verification Gate
-    if (params.identityStatus !== "verified") {
-      return { success: false, error: "IDENTITY_VERIFICATION_REQUIRED" };
-    }
+    // 1. Identity Verification Gate decoupled while Persona is Coming Soon
 
     // 2. Attempt Ownership Check
     if (params.attemptUserId !== params.authUserId) {
@@ -283,7 +274,7 @@ describe("Requirement 8 — Certificate Issuance Gate", () => {
     return { success: true, certificateNumber: "SP-2026-TEST1234" };
   }
 
-  it("8. unverified identity cannot generate certificate", () => {
+  it("8. unverified identity can generate certificate when skill is verified and passed (decoupled)", () => {
     const res = evaluateCertificateIssuanceGate({
       authUserId: "user_alice",
       identityStatus: "unverified",
@@ -293,8 +284,8 @@ describe("Requirement 8 — Certificate Issuance Gate", () => {
       skillUserId: "user_alice",
       skillStatus: "verified",
     });
-    assert.strictEqual(res.success, false);
-    assert.strictEqual(res.error, "IDENTITY_VERIFICATION_REQUIRED");
+    assert.strictEqual(res.success, true);
+    assert.strictEqual(res.certificateNumber, "SP-2026-TEST1234");
   });
 
   it("9. verified identity + unverified skill cannot generate certificate", () => {

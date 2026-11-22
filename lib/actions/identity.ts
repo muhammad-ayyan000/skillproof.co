@@ -31,6 +31,8 @@ export interface GetIdentityStatusResult {
   rejectionReason?: string;
 }
 
+const IDENTITY_VERIFICATION_COMING_SOON = true;
+
 /**
  * Server action to initiate an identity verification session for the authenticated user.
  * Strictly server-side: Persona API keys and credentials are never exposed to the client.
@@ -39,6 +41,14 @@ export async function startIdentityVerification(options?: {
   countryCode?: string;
   returnUrl?: string;
 }): Promise<StartVerificationResult> {
+  // Server-enforced feature gate: Identity verification is Coming Soon / suspended
+  if (IDENTITY_VERIFICATION_COMING_SOON) {
+    return {
+      success: false,
+      error: "Identity verification is coming soon.",
+    };
+  }
+
   const supabase = createServerSupabaseClient();
   if (!supabase) {
     return { error: "Supabase server client unavailable." };

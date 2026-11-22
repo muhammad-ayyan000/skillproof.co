@@ -50,6 +50,45 @@ export const PERSONA_EVENT_TO_NORMALIZED_STATUS: Record<
 };
 
 /**
+ * Flag indicating whether identity verification is currently suspended / Coming Soon.
+ * While true, no incoming webhook is allowed to grant 'verified' status.
+ */
+export const IS_IDENTITY_VERIFICATION_SUSPENDED = true;
+
+/**
+ * Validates whether the server environment is authoritatively configured
+ * for genuine production Persona identity verification.
+ * 
+ * Rules:
+ * - Must NOT be in suspended / Coming Soon mode.
+ * - NODE_ENV must be "production".
+ * - PERSONA_API_KEY must begin with "persona_production_".
+ * - If sandbox or non-production, returns false (fail closed).
+ */
+export function isAuthoritativeProductionPersonaConfigured(): boolean {
+  if (IS_IDENTITY_VERIFICATION_SUSPENDED) {
+    return false;
+  }
+
+  const isProduction = process.env.NODE_ENV === "production";
+  if (!isProduction) {
+    return false;
+  }
+
+  const apiKey = (process.env.PERSONA_API_KEY || "").trim();
+  if (!apiKey.startsWith("persona_production_")) {
+    return false;
+  }
+
+  const envId = (process.env.PERSONA_ENVIRONMENT_ID || "").trim();
+  if (envId.toLowerCase().includes("sandbox")) {
+    return false;
+  }
+
+  return true;
+}
+
+/**
  * Result of Persona webhook signature validation.
  */
 export interface PersonaSignatureVerificationResult {
@@ -445,6 +484,40 @@ export async function processPersonaWebhookEvent(
   }
 
   const normalizedStatus = PERSONA_EVENT_TO_NORMALIZED_STATUS[eventName as SupportedPersonaEvent];
+
+  // 3b. Security Gate: Fail closed for verified status
+  // A Sandbox/mock approval or an approval arriving while Coming Soon must NEVER grant verified status.
+  if (normalizedStatus === "verified" && !isAuthoritativeProductionPersonaConfigured()) {
+    console.warn(
+      `[Persona Webhook] Event ${eventId} (${eventName}) cannot grant 'verified' status: identity verification is suspended or environment is not verified production Persona.`
+    );
+
+    // Safely record event in identity_webhook_events for audit logging & idempotency
+    if (supabase) {
+      try {
+        await supabase.from("identity_webhook_events").insert({
+          event_id: eventId,
+          provider: "persona",
+          event_name: eventName,
+          inquiry_id: inquiryId || null,
+          user_id: referenceId || null,
+          status: "suspended_or_sandbox_approval",
+          created_at: new Date().toISOString(),
+        });
+      } catch {
+        // Non-fatal if duplicate
+      }
+    }
+
+    recordInMemoryEvent(eventId);
+
+    return {
+      success: true,
+      eventId,
+      eventName,
+      status: "pending", // User identity record is NOT upgraded to verified
+    };
+  }
 
   // 4. Validate SkillProof User Reference
   if (!referenceId || !isValidSkillProofUserId(referenceId)) {

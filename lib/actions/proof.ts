@@ -1,6 +1,6 @@
 "use server";
 
-import { createServerSupabaseClient } from "@/lib/supabase/server";
+import { createServerSupabaseClient, createAdminSupabaseClient } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
 import { PublicProofProfile, PublicVerifiedSkill, AssessmentEvaluation } from "@/types/database";
 
@@ -12,37 +12,73 @@ export interface ProofProfileResult {
 
 /**
  * Retrieves a sanitized, public-safe DTO for a user's Public Proof Profile.
- * Strictly filters out email, user_id, assessment attempt IDs, answer keys,
- * grading manifests, raw AI prompts, red_flags, and private database fields.
+ *
+ * Architecture:
+ * - Uses sessionClient (createServerSupabaseClient) solely to determine current viewer identity.
+ * - Uses adminClient (createAdminSupabaseClient) strictly server-side to retrieve public profile,
+ *   verified skills, passed assessment proof, and issued certificates, bypassing table-level RLS
+ *   without weakening live database security or exposing sensitive columns over PostgREST.
+ * - Strictly filters out email, user_id, assessment attempt IDs, answer keys,
+ *   grading manifests, raw AI prompts, red_flags, and private database fields.
  */
 export async function getPublicProofProfile(username: string): Promise<ProofProfileResult> {
-  const supabase = createServerSupabaseClient();
+  // SEC-02: Guard against non-string inputs that may arrive via HTTP RPC or server action calls
+  if (typeof username !== "string") {
+    return { error: "Invalid username.", success: false, data: null };
+  }
+
   const cleanUsername = username.trim().toLowerCase();
 
   if (!cleanUsername) {
     return { error: "Invalid username.", success: false, data: null };
   }
 
-  // 1. Get current viewer (if logged in)
+  // SEC-01: Reject inputs that do not match valid stored username format.
+  // Stored usernames contain only [a-zA-Z0-9_] (3–30 chars) from both the
+  // handle_new_user() trigger and the user-editable profile update flow.
+  // This rejects SQL ILIKE wildcards (%) and prevents excessively long inputs
+  // from reaching the database.
+  if (!/^[a-zA-Z0-9_]{3,30}$/.test(cleanUsername)) {
+    return { error: "Invalid username.", success: false, data: null };
+  }
+
+  // SEC-01 (underscore): Escape `_` as `\_` in the ILIKE pattern so it is
+  // treated as a literal character by PostgreSQL, not as a single-character wildcard.
+  // PostgREST uses backslash as the SQL ILIKE escape character (the standard default).
+  // The cleanUsername itself is preserved unescaped for all subsequent queries
+  // (eq(), user_id lookups, etc.); only the ILIKE pattern receives escaping.
+  // `%` is already rejected by the format regex above and is never escaped here.
+  const ilikePattern = cleanUsername.replace(/_/g, "\\_");
+
+  // 1. Get current viewer identity (if logged in) via user session client
+  const sessionClient = createServerSupabaseClient();
   const {
     data: { user: currentUser },
-  } = await supabase.auth.getUser();
+  } = await sessionClient.auth.getUser();
 
-  // 2. Fetch Profile record matching username
-  const { data: profile, error: profileError } = await supabase
+  // 2. Fetch records via Admin Client (strictly server-side, bypassing table-level RLS)
+  const adminClient = createAdminSupabaseClient();
+
+  // Fetch Profile record matching username (case-insensitive; underscore is literal via escaping)
+  const { data: profile, error: profileError } = await adminClient
     .from("profiles")
     .select("user_id, username, full_name, headline, bio, is_public")
-    .ilike("username", cleanUsername)
+    .ilike("username", ilikePattern)
     .maybeSingle();
 
-  if (profileError || !profile) {
+  if (profileError) {
+    console.error("[getPublicProofProfile] Database lookup error:", profileError.message);
+    return { error: `Profile '${username}' not found.`, success: false, data: null };
+  }
+
+  if (!profile) {
     return { error: `Profile '${username}' not found.`, success: false, data: null };
   }
 
   const isOwner = Boolean(currentUser && currentUser.id === profile.user_id);
   const isPublic = Boolean(profile.is_public);
 
-  // If profile is private and viewer is not the owner, hide verified skills
+  // If profile is private and viewer is not the owner, hide verified skills and private profile info
   if (!isPublic && !isOwner) {
     return {
       error: "This SkillProof profile is currently private.",
@@ -60,12 +96,16 @@ export async function getPublicProofProfile(username: string): Promise<ProofProf
   }
 
   // 3. Fetch ONLY skills with status = 'verified' for this user
-  const { data: verifiedSkillsData, error: skillsError } = await supabase
+  const { data: verifiedSkillsData, error: skillsError } = await adminClient
     .from("skills")
     .select("id, name, category, score, updated_at")
     .eq("user_id", profile.user_id)
     .eq("status", "verified")
     .order("updated_at", { ascending: false });
+
+  if (skillsError) {
+    console.error("[getPublicProofProfile] Skills lookup error:", skillsError.message);
+  }
 
   if (skillsError || !verifiedSkillsData || verifiedSkillsData.length === 0) {
     return {
@@ -86,7 +126,7 @@ export async function getPublicProofProfile(username: string): Promise<ProofProf
   // 4. Cross-reference attempts and certificates to build whitelisted PublicVerifiedSkill items
   const skillIds = verifiedSkillsData.map((s: { id: string }) => s.id);
 
-  const { data: attemptsData } = await supabase
+  const { data: attemptsData } = await adminClient
     .from("assessment_attempts")
     .select("skill_id, evaluation, submitted_at, updated_at")
     .in("skill_id", skillIds)
@@ -94,7 +134,7 @@ export async function getPublicProofProfile(username: string): Promise<ProofProf
     .eq("status", "passed")
     .order("updated_at", { ascending: false });
 
-  const { data: certsData } = await supabase
+  const { data: certsData } = await adminClient
     .from("certificates")
     .select("skill_id, certificate_number")
     .in("skill_id", skillIds)

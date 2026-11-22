@@ -33,6 +33,7 @@ export interface Database {
           location: string | null;
           avatar_url: string | null;
           is_public: boolean;
+          givegigs_opt_in: boolean;
           created_at: string;
           updated_at: string;
         };
@@ -47,6 +48,7 @@ export interface Database {
           location?: string | null;
           avatar_url?: string | null;
           is_public?: boolean;
+          givegigs_opt_in?: boolean;
           created_at?: string;
           updated_at?: string;
         };
@@ -61,6 +63,7 @@ export interface Database {
           location?: string | null;
           avatar_url?: string | null;
           is_public?: boolean;
+          givegigs_opt_in?: boolean;
           created_at?: string;
           updated_at?: string;
         };
@@ -629,6 +632,35 @@ export interface Database {
           created_at?: string;
         };
       };
+      partner_api_keys: {
+        Row: {
+          id: string;
+          partner_name: string;
+          key_hash: string;
+          created_at: string;
+          expires_at: string | null;
+          revoked_at: string | null;
+          last_used_at: string | null;
+        };
+        Insert: {
+          id?: string;
+          partner_name: string;
+          key_hash: string;
+          created_at?: string;
+          expires_at?: string | null;
+          revoked_at?: string | null;
+          last_used_at?: string | null;
+        };
+        Update: {
+          id?: string;
+          partner_name?: string;
+          key_hash?: string;
+          created_at?: string;
+          expires_at?: string | null;
+          revoked_at?: string | null;
+          last_used_at?: string | null;
+        };
+      };
     };
     Views: {
       [_ in never]: never;
@@ -654,6 +686,7 @@ export type CertificateRow = Database["public"]["Tables"]["certificates"]["Row"]
 export type IdentityVerificationRow = Database["public"]["Tables"]["identity_verifications"]["Row"];
 export type IdentityWebhookEventRow = Database["public"]["Tables"]["identity_webhook_events"]["Row"];
 export type VerificationAuditEventRow = Database["public"]["Tables"]["verification_audit_events"]["Row"];
+export type PartnerApiKeyRow = Database["public"]["Tables"]["partner_api_keys"]["Row"];
 
 export type VerificationEventType =
   | "identity_verified"

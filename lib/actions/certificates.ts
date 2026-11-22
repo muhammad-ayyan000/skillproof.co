@@ -47,16 +47,7 @@ export async function issueCertificate(attemptId: string): Promise<CertificateIs
     return { success: false, error: "Invalid attempt ID." };
   }
 
-  // 1. Identity Verification Gate (Requirement 8)
-  const identityCheck = await requireVerifiedIdentity(user.id);
-  if (!identityCheck.verified) {
-    return {
-      success: false,
-      error: "IDENTITY_VERIFICATION_REQUIRED",
-    };
-  }
-
-  // 2. Fetch Attempt restricted to authenticated user
+  // 1. Fetch Attempt restricted to authenticated user
   const { data: attempt, error: attemptError } = await supabase
     .from("assessment_attempts")
     .select(`

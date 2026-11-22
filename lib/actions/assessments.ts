@@ -140,10 +140,8 @@ export async function getAvailableAssessments(): Promise<{
       let canAttempt = true;
       let reason: string | undefined;
 
-      if (!identityCheck.verified) {
-        canAttempt = false;
-        reason = "Identity verification required (Verify in Settings or Profile).";
-      } else if (skill.status === "verified") {
+      // Identity verification is decoupled while Persona is Coming Soon.
+      if (skill.status === "verified") {
         canAttempt = false;
         reason = "Skill is already verified.";
       } else if (dailyAttemptsRemaining <= 0) {
@@ -270,15 +268,6 @@ async function _startAssessmentAttemptImpl(
 
   if (userError || !user) {
     return { error: "Not authenticated.", success: false };
-  }
-
-  // 0. Identity Verification Gate (Requirement 11)
-  const identityCheck = await requireVerifiedIdentity(user.id);
-  if (!identityCheck.verified) {
-    return {
-      error: "Identity verification is required before starting protected assessments. Please verify your identity in Settings or Profile.",
-      success: false,
-    };
   }
 
   // 1. Verify Skill Ownership
@@ -597,12 +586,6 @@ export async function submitAssessmentAttempt(
     return { error: "Not authenticated.", success: false };
   }
 
-  // 0. Identity Verification Gate (Requirement 8)
-  const identityCheck = await requireVerifiedIdentity(user.id);
-  if (!identityCheck.verified) {
-    return { error: "IDENTITY_VERIFICATION_REQUIRED", success: false };
-  }
-
   // 1. Fetch Attempt with Server-Only Grading Manifest
   const { data: attempt, error: attemptError } = await supabase
     .from("assessment_attempts")
@@ -827,12 +810,6 @@ export async function submitProjectProof(
 
   if (userError || !user) {
     return { error: "Not authenticated.", success: false };
-  }
-
-  // 0. Identity Verification Gate (Requirement 8)
-  const identityCheck = await requireVerifiedIdentity(user.id);
-  if (!identityCheck.verified) {
-    return { error: "IDENTITY_VERIFICATION_REQUIRED", success: false };
   }
 
   if (!proof.project_title?.trim() || proof.project_title.trim().length < 2) {

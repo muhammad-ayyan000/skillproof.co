@@ -118,35 +118,9 @@ export function IdentityVerificationCard({
   }, [status, fetchStatus]);
 
   const handleStartVerification = async () => {
-    setIsSubmitting(true);
-    setErrorMsg(null);
-    setSuccessNotice(null);
-
-    try {
-      const result = await startIdentityVerification();
-      if (!result.success || !result.session) {
-        setErrorMsg(result.error || "Identity verification is temporarily unavailable. Please try again shortly.");
-        return;
-      }
-
-      const { session } = result;
-      setStatus(session.status);
-
-      if (session.verificationUrl) {
-        setVerificationUrl(session.verificationUrl);
-        setSuccessNotice("Persona verification session initialized. Opening flow in a secure window...");
-        // Safely open in a controlled new window/tab using exact one-time URL returned by server
-        window.open(session.verificationUrl, "_blank", "noopener,noreferrer");
-      } else {
-        setSuccessNotice("Verification inquiry active. Awaiting review.");
-      }
-    } catch (err: any) {
-      setErrorMsg(
-        err?.message || "Identity verification is temporarily unavailable. Please try again shortly."
-      );
-    } finally {
-      setIsSubmitting(false);
-    }
+    // Client-side guard: Identity verification is Coming Soon
+    setErrorMsg("Identity verification is coming soon.");
+    setIsSubmitting(false);
   };
 
   const renderBadge = () => {
@@ -182,9 +156,9 @@ export function IdentityVerificationCard({
       case "unverified":
       default:
         return (
-          <Badge variant="unverified" className="gap-1.5 py-1 px-3">
-            <ShieldCheck className="h-3.5 w-3.5 text-slate-500 dark:text-slate-400" />
-            Unverified
+          <Badge variant="outline" className="gap-1.5 py-1 px-3 border-amber-300 bg-amber-50/50 text-amber-700 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
+            <Clock className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
+            Coming Soon
           </Badge>
         );
     }
@@ -221,19 +195,11 @@ export function IdentityVerificationCard({
               Your Persona inquiry has been submitted and is processing.
               Once authoritative results are received via webhook, this status will update automatically.
             </p>
-            {verificationUrl && (
-              <div className="flex items-center gap-2 pt-1">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => window.open(verificationUrl, "_blank", "noopener,noreferrer")}
-                  className="text-xs gap-1.5"
-                >
-                  <ExternalLink className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />
-                  Resume Verification
-                </Button>
-              </div>
-            )}
+            <div className="pt-1">
+              <span className="text-[11px] text-amber-600 dark:text-amber-400 font-medium">
+                Verification flow paused (Coming Soon)
+              </span>
+            </div>
           </div>
         );
 
@@ -258,7 +224,7 @@ export function IdentityVerificationCard({
             </p>
             <p className="text-xs text-slate-600 dark:text-slate-400">
               Your previous verification attempt could not be approved.
-              {rejectionReason ? ` (${rejectionReason})` : " You may initiate a new verification attempt below."}
+              {rejectionReason ? ` (${rejectionReason})` : " Identity verification is currently suspended (Coming Soon)."}
             </p>
           </div>
         );
@@ -267,8 +233,8 @@ export function IdentityVerificationCard({
       default:
         return (
           <p className="text-xs text-slate-600 dark:text-slate-400">
-            Confirm your real-world identity with Persona KYC to earn the verified badge,
-            prevent impersonation, and unlock protected assessment benchmarks.
+            Identity verification powered by Persona KYC is coming soon.
+            Once enabled, members will be able to confirm their real-world identity to earn the verified badge and prevent impersonation.
           </p>
         );
     }
@@ -283,96 +249,33 @@ export function IdentityVerificationCard({
       );
     }
 
-    switch (status) {
-      case "verified":
-        return (
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => fetchStatus(false)}
-            className="text-xs gap-1.5"
-          >
-            <RefreshCw className="h-3.5 w-3.5 text-slate-500" />
-            Refresh Status
-          </Button>
-        );
-
-      case "pending":
-        return (
-          <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={handleStartVerification}
-              disabled={isSubmitting}
-              className="text-xs gap-1.5"
-            >
-              <ExternalLink className="h-3.5 w-3.5 text-indigo-600" />
-              Resume Verification
-            </Button>
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => fetchStatus(false)}
-              disabled={isLoadingStatus}
-              className="text-xs gap-1.5"
-            >
-              <RefreshCw className={`h-3.5 w-3.5 text-indigo-600 ${isPolling ? "animate-spin" : ""}`} />
-              Refresh Status
-            </Button>
-          </div>
-        );
-
-      case "needs_review":
-        return (
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => fetchStatus(false)}
-            className="text-xs gap-1.5"
-          >
-            <RefreshCw className="h-3.5 w-3.5 text-amber-600" />
-            Refresh Status
-          </Button>
-        );
-
-      case "rejected":
-        return (
-          <Button
-            variant="primary"
-            size="sm"
-            onClick={handleStartVerification}
-            disabled={isSubmitting}
-            className="text-xs gap-1.5"
-          >
-            {isSubmitting ? (
-              <RefreshCw className="h-3.5 w-3.5 animate-spin" />
-            ) : (
-              <ShieldCheck className="h-3.5 w-3.5" />
-            )}
-            Re-verify Identity
-          </Button>
-        );
-
-      case "unverified":
-      default:
-        return (
-          <Button
-            variant="primary"
-            size="sm"
-            onClick={handleStartVerification}
-            disabled={isSubmitting}
-            className="text-xs gap-1.5"
-          >
-            {isSubmitting ? (
-              <RefreshCw className="h-3.5 w-3.5 animate-spin" />
-            ) : (
-              <Sparkles className="h-3.5 w-3.5" />
-            )}
-            Verify Identity
-          </Button>
-        );
+    if (status === "verified") {
+      return (
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => fetchStatus(false)}
+          className="text-xs gap-1.5"
+        >
+          <RefreshCw className="h-3.5 w-3.5 text-slate-500" />
+          Refresh Status
+        </Button>
+      );
     }
+
+    // For unverified, pending, needs_review, and rejected:
+    // Initiation or re-verification is disabled while in Coming Soon mode
+    return (
+      <Button
+        variant="outline"
+        size="sm"
+        disabled
+        className="text-xs gap-1.5 opacity-60 cursor-not-allowed"
+      >
+        <Clock className="h-3.5 w-3.5" />
+        Coming Soon
+      </Button>
+    );
   };
 
   return (
@@ -386,7 +289,7 @@ export function IdentityVerificationCard({
           <div>{renderBadge()}</div>
         </div>
         <CardDescription className="text-xs">
-          Cryptographic identity verification powered by Persona.
+          Cryptographic identity verification powered by Persona (Coming Soon).
         </CardDescription>
       </CardHeader>
 
