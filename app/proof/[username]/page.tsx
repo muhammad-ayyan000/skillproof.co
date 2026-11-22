@@ -15,11 +15,15 @@ export async function generateMetadata({
   const result = await getPublicProofProfile(username);
   const profile = result.data;
 
-  const displayName = profile?.fullName || `@${username}`;
-  const title = `${displayName} — Verified Skills & Technical Proof | SkillProof`;
-  const description = profile?.isPublic
+  // FIX 3: Never expose real full name for private profiles to viewers
+  const isPublic = Boolean(profile?.isPublic);
+  const displayName = isPublic ? (profile?.fullName || `@${username}`) : `@${username}`;
+  const title = isPublic
+    ? `${displayName} — Verified Skills & Technical Proof | SkillProof`
+    : `@${username} — Private Proof Profile | SkillProof`;
+  const description = isPublic
     ? `View verified skills, code proof evaluations, and trust records for ${displayName} on SkillProof. Don't just claim a skill. Prove it.`
-    : `SkillProof verified profile for ${displayName}. Don't just claim a skill. Prove it.`;
+    : `SkillProof profile for @${username}. This profile is currently private.`;
 
   return {
     title,

@@ -35,6 +35,10 @@ const ALLOWED_DOMAIN_PATTERNS: RegExp[] = [
   /^codepen\.io$/i,
   /^kaggle\.com$/i,
   /^huggingface\.co$/i,
+  /^[a-zA-Z0-9-]+\.netlify\.app$/i,
+  /^replit\.com$/i,
+  /^codesandbox\.io$/i,
+  /^[a-zA-Z0-9-]+\.pages\.dev$/i,
 ];
 
 /**

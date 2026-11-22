@@ -18,6 +18,7 @@ import { getAssessmentProvider } from "@/lib/ai/assessment-provider";
 import { issueCertificate } from "@/lib/actions/certificates";
 import { requireVerifiedIdentity } from "@/lib/identity";
 import { recordVerificationAuditEvent } from "@/lib/audit/verification-audit";
+import { sanitizeEvidenceUrl } from "@/lib/givegigs/url-sanitizer";
 
 export interface ActionResult<T = unknown> {
   error: string | null;
@@ -825,6 +826,15 @@ export async function submitProjectProof(
 
   if (!proof.project_url?.trim()) {
     return { error: "Please provide a valid public project URL or repository link.", success: false };
+  }
+
+  // Validate project evidence URL: must be valid HTTPS and pass allowlist, rejecting unsafe schemes, localhost & private IPs
+  const sanitizedProjectUrl = sanitizeEvidenceUrl(proof.project_url);
+  if (!sanitizedProjectUrl) {
+    return {
+      error: "Please provide a valid, secure public project URL or repository link (HTTPS only). Dangerous schemes, localhost, and private network addresses are strictly prohibited.",
+      success: false,
+    };
   }
 
   const { data: attempt, error: attemptError } = await supabase

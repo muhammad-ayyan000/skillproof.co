@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   ShieldCheck,
   Share2,
@@ -36,7 +37,9 @@ export function PublicProofProfileClient({
   initialProfile = null,
   initialError = null,
 }: PublicProofProfileClientProps) {
+  const router = useRouter();
   const [profile, setProfile] = React.useState<PublicProofProfile | null>(initialProfile);
+  const [currentUsername, setCurrentUsername] = React.useState(initialProfile?.username || rawUsername);
   const [isLoading, setIsLoading] = React.useState(!initialProfile && !initialError);
   const [error, setError] = React.useState<string | null>(initialError);
   const [copied, setCopied] = React.useState(false);
@@ -54,15 +57,17 @@ export function PublicProofProfileClient({
   const [isSaving, setIsSaving] = React.useState(false);
   const [saveError, setSaveError] = React.useState<string | null>(null);
 
-  const loadProfile = React.useCallback(async () => {
+  const loadProfile = React.useCallback(async (targetUsername?: string) => {
+    const uname = targetUsername || currentUsername;
     setIsLoading(true);
     setError(null);
     try {
-      const res = await getPublicProofProfile(rawUsername);
+      const res = await getPublicProofProfile(uname);
       if (res.error && !res.data) {
         setError(res.error);
       } else if (res.data) {
         setProfile(res.data);
+        setCurrentUsername(res.data.username);
         setEditFullName(res.data.fullName);
         setEditUsername(res.data.username);
         setEditHeadline(res.data.headline);
@@ -80,7 +85,7 @@ export function PublicProofProfileClient({
     } finally {
       setIsLoading(false);
     }
-  }, [rawUsername]);
+  }, [currentUsername]);
 
   React.useEffect(() => {
     if (!initialProfile && !initialError) {
@@ -89,19 +94,19 @@ export function PublicProofProfileClient({
   }, [loadProfile, initialProfile, initialError]);
 
   const handleCopyLink = () => {
-    const url = `${window.location.origin}/proof/${profile?.username || rawUsername}`;
+    const url = `${window.location.origin}/proof/${profile?.username || currentUsername}`;
     navigator.clipboard.writeText(url);
     setCopied(true);
     setTimeout(() => setCopied(false), 2500);
   };
 
   const handleShare = async () => {
-    const url = `${window.location.origin}/proof/${profile?.username || rawUsername}`;
+    const url = `${window.location.origin}/proof/${profile?.username || currentUsername}`;
     if (navigator.share) {
       try {
         await navigator.share({
-          title: `${profile?.fullName || rawUsername}'s SkillProof Profile`,
-          text: `Check out ${profile?.fullName || rawUsername}'s evidence-backed verified skills on SkillProof. Don't just claim a skill. Prove it.`,
+          title: `${profile?.fullName || currentUsername}'s SkillProof Profile`,
+          text: `Check out ${profile?.fullName || currentUsername}'s evidence-backed verified skills on SkillProof. Don't just claim a skill. Prove it.`,
           url,
         });
       } catch {
@@ -129,8 +134,36 @@ export function PublicProofProfileClient({
       if (res.error) {
         setSaveError(res.error);
       } else {
+        const nextUsername = res.profile?.username || editUsername.trim().toLowerCase();
+        setCurrentUsername(nextUsername);
+
+        setProfile((prev) =>
+          prev
+            ? {
+                ...prev,
+                username: nextUsername,
+                fullName: res.profile?.full_name ?? editFullName,
+                headline: res.profile?.headline ?? editHeadline,
+                bio: res.profile?.bio ?? editBio,
+                isPublic: res.profile?.is_public ?? editIsPublic,
+              }
+            : null
+        );
+
+        setEditUsername(nextUsername);
+        setEditFullName(res.profile?.full_name ?? editFullName);
+        setEditHeadline(res.profile?.headline ?? editHeadline);
+        setEditBio(res.profile?.bio ?? editBio);
+        setEditIsPublic(res.profile?.is_public ?? editIsPublic);
+
+        // Update public profile URL in browser
+        const newUrl = `/proof/${nextUsername}`;
+        if (typeof window !== "undefined") {
+          window.history.replaceState(null, "", newUrl);
+        }
+        router.replace(newUrl);
+
         setIsEditOpen(false);
-        await loadProfile();
       }
     } catch (err) {
       setSaveError(err instanceof Error ? err.message : "Failed to update profile.");
@@ -305,7 +338,17 @@ export function PublicProofProfileClient({
             {profile.isOwner && (
               <>
                 <Button
-                  onClick={() => setIsEditOpen(true)}
+                  onClick={() => {
+                    if (profile) {
+                      setEditFullName(profile.fullName);
+                      setEditUsername(profile.username);
+                      setEditHeadline(profile.headline || "");
+                      setEditBio(profile.bio || "");
+                      setEditIsPublic(profile.isPublic);
+                    }
+                    setSaveError(null);
+                    setIsEditOpen(true);
+                  }}
                   variant="outline"
                   size="sm"
                   className="text-xs"
@@ -487,7 +530,7 @@ export function PublicProofProfileClient({
                               </h5>
                             </div>
 
-                            {skill.projectUrl && (
+                            {skill.projectUrl && skill.projectUrl.startsWith("https://") && (
                               <a
                                 href={skill.projectUrl}
                                 target="_blank"
@@ -586,16 +629,28 @@ export function PublicProofProfileClient({
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                  Username (Public URL handle)
-                </label>
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                    Username
+                  </label>
+                  <span className="text-[10px] text-slate-400 font-mono">
+                    Current: @{profile.username}
+                  </span>
+                </div>
                 <Input
                   value={editUsername}
                   onChange={(e) => setEditUsername(e.target.value)}
+                  placeholder="username"
                   className="text-xs font-mono"
                   required
                 />
-                <p className="text-[10px] text-slate-500">URL: /proof/{editUsername.toLowerCase()}</p>
+                <p className="text-[10px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                  Your username is used in your public SkillProof profile URL:{" "}
+                  <span className="font-mono text-indigo-600 dark:text-indigo-400">
+                    /proof/{editUsername.trim().toLowerCase() || profile.username}
+                  </span>
+                  . Only letters, numbers, and underscores (3–30 characters).
+                </p>
               </div>
 
               <div className="space-y-1.5">

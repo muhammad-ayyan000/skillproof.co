@@ -22,6 +22,7 @@ export function ProfileForm({ initialProfile }: ProfileFormProps) {
   // Local state for displaying/saving values
   const [profile, setProfile] = React.useState<ProfileRow | null>(initialProfile);
   const [fullName, setFullName] = React.useState(initialProfile?.full_name || "");
+  const [username, setUsername] = React.useState(initialProfile?.username || "");
   const [headline, setHeadline] = React.useState(initialProfile?.headline || "");
   const [bio, setBio] = React.useState(initialProfile?.bio || "");
   const [location, setLocation] = React.useState(initialProfile?.location || "");
@@ -33,7 +34,7 @@ export function ProfileForm({ initialProfile }: ProfileFormProps) {
 
   // Derive display details for the Preview Card
   const displayEmail = profile?.email || "";
-  const displayUsername = profile?.username || "username";
+  const displayUsername = profile?.username || username || "username";
   
   // Fallback to name derived from email if full_name is empty
   const displayName = profile?.full_name?.trim()
@@ -69,6 +70,7 @@ export function ProfileForm({ initialProfile }: ProfileFormProps) {
 
     const formData = new FormData();
     formData.append("fullName", fullName);
+    formData.append("username", username);
     formData.append("headline", headline);
     formData.append("bio", bio);
     formData.append("location", location);
@@ -80,6 +82,10 @@ export function ProfileForm({ initialProfile }: ProfileFormProps) {
         setErrorMessage(result.error);
       } else if (result.profile) {
         setProfile(result.profile);
+        // Sync username state to what the server confirmed (lowercased)
+        if (result.profile.username) {
+          setUsername(result.profile.username);
+        }
         setSuccessMessage("Your profile information has been successfully updated.");
         // Clear message after 5 seconds
         setTimeout(() => setSuccessMessage(null), 5000);
@@ -218,6 +224,25 @@ export function ProfileForm({ initialProfile }: ProfileFormProps) {
                   disabled={isLoading}
                   required
                 />
+
+                <div className="space-y-1.5">
+                  <Input
+                    label="Username"
+                    id="username"
+                    value={username}
+                    onChange={(e) => setUsername(e.target.value)}
+                    placeholder="e.g. john_doe"
+                    disabled={isLoading}
+                    required
+                  />
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Your public profile URL:{" "}
+                    <span className="font-mono text-indigo-600 dark:text-indigo-400">
+                      /proof/{username.trim().toLowerCase() || displayUsername}
+                    </span>
+                    . Letters, numbers, and underscores only (3–30 characters).
+                  </p>
+                </div>
                 
                 <Input
                   label="Headline"

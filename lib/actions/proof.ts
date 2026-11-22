@@ -3,6 +3,7 @@
 import { createServerSupabaseClient, createAdminSupabaseClient } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
 import { PublicProofProfile, PublicVerifiedSkill, AssessmentEvaluation } from "@/types/database";
+import { sanitizeEvidenceUrl } from "@/lib/givegigs/url-sanitizer";
 
 export interface ProofProfileResult {
   error: string | null;
@@ -78,14 +79,16 @@ export async function getPublicProofProfile(username: string): Promise<ProofProf
   const isOwner = Boolean(currentUser && currentUser.id === profile.user_id);
   const isPublic = Boolean(profile.is_public);
 
-  // If profile is private and viewer is not the owner, hide verified skills and private profile info
+  // FIX 3: If profile is private and viewer is not the owner, hide verified skills, bio,
+  // and NEVER disclose the user's real full name (use pseudonymous @username handle).
   if (!isPublic && !isOwner) {
+    const pseudonymousHandle = `@${profile.username || username}`;
     return {
       error: "This SkillProof profile is currently private.",
       success: true,
       data: {
         username: profile.username || username,
-        fullName: profile.full_name || profile.username || username,
+        fullName: pseudonymousHandle,
         headline: "",
         bio: "",
         isPublic: false,
@@ -134,11 +137,13 @@ export async function getPublicProofProfile(username: string): Promise<ProofProf
     .eq("status", "passed")
     .order("updated_at", { ascending: false });
 
+  // FIX 2: Filter certificates by is_valid = true to strictly exclude revoked certificates
   const { data: certsData } = await adminClient
     .from("certificates")
     .select("skill_id, certificate_number")
     .in("skill_id", skillIds)
-    .eq("user_id", profile.user_id);
+    .eq("user_id", profile.user_id)
+    .eq("is_valid", true);
 
   type AttemptRow = NonNullable<typeof attemptsData>[number];
   const attemptsBySkill: Record<string, AttemptRow> = {};
@@ -177,6 +182,10 @@ export async function getPublicProofProfile(username: string): Promise<ProofProf
           ? evaluation.final_verification_score
           : skill.score ?? Math.round(mcqScore * 0.6 + projectScore * 0.4);
 
+      // FIX 1: Sanitize stored project URL; omit dangerous schemes, localhost & private IPs
+      const rawProjectUrl = proof?.project_url || "";
+      const sanitizedProjectUrl = sanitizeEvidenceUrl(rawProjectUrl);
+
       return {
         name: skill.name,
         category: skill.category,
@@ -185,7 +194,7 @@ export async function getPublicProofProfile(username: string): Promise<ProofProf
         projectScore,
         projectTitle: proof?.project_title || `${skill.name} Technical Implementation`,
         projectDescription: proof?.project_description || "Demonstrated practical engineering competency via verified code evidence.",
-        projectUrl: proof?.project_url || "",
+        projectUrl: sanitizedProjectUrl || "",
         evidenceType: proof?.evidence_type || "github_repo",
         verifiedAt: proof?.submitted_at || attempt?.submitted_at || skill.updated_at,
         certificateNumber: certsBySkill[skill.id] || null,
