@@ -37,7 +37,7 @@ export async function GET(
     return NextResponse.json(
       {
         error: "Too Many Requests",
-        message: "Rate limit exceeded. Maximum 100 requests per minute.",
+        message: "Rate limit exceeded. Maximum 100 requests per fixed UTC-minute window.",
       },
       {
         status: 429,
