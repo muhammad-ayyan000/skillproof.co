@@ -3,7 +3,7 @@
 **Version:** 1.0.0  
 **Authentication Scheme:** Header-based (`X-GiveGigs-API-Key`)  
 **Base URL:** `/api/partners/givegigs`  
-**Rate Limit:** 100 requests per minute per partner API key  
+**Rate Limit:** 100 requests per fixed UTC-minute window per partner API key
 
 ---
 
@@ -149,6 +149,8 @@ Occurs when the `X-GiveGigs-API-Key` header is missing, malformed, invalid, expi
 
 ### 404 Not Found
 Returned when the requested profile or certificate is non-existent, private, revoked, or when the worker has not consented to GiveGigs sharing.
+
+**Profile Endpoint (`/profiles/[username]`):**
 ```json
 {
   "error": "Not Found",
@@ -156,8 +158,16 @@ Returned when the requested profile or certificate is non-existent, private, rev
 }
 ```
 
+**Certificate Endpoint (`/certificates/[certificateNumber]`):**
+```json
+{
+  "error": "Not Found",
+  "message": "Certificate not found or unavailable."
+}
+```
+
 ### 429 Too Many Requests
-Returned when the rate limit (100 requests per minute) is exceeded. Includes a standard `Retry-After` header.
+Returned when the rate limit (100 requests per fixed UTC-minute window) is exceeded. Includes a standard `Retry-After` header indicating seconds until the window resets at the next UTC minute boundary (`:00`).
 ```json
 {
   "error": "Too Many Requests",
@@ -167,16 +177,37 @@ Returned when the rate limit (100 requests per minute) is exceeded. Includes a s
 
 ### 500 Internal Server Error
 Returned when an unexpected internal failure or database error occurs.
+
+**Profile Endpoint (`/profiles/[username]`):**
 ```json
 {
   "error": "Internal Server Error",
-  "message": "An unexpected error occurred."
+  "message": "An unexpected error occurred while retrieving worker profile."
+}
+```
+
+**Certificate Endpoint (`/certificates/[certificateNumber]`):**
+```json
+{
+  "error": "Internal Server Error",
+  "message": "An unexpected error occurred while retrieving certificate."
+}
+```
+
+### 503 Service Unavailable
+Returned in production when the distributed rate-limiting service (Upstash Redis) is unavailable, unconfigured, or experiences a network failure/timeout. SkillProof enforces a strict **fail-closed** policy in production, rejecting requests with HTTP 503 rather than permitting unrated traffic.
+```json
+{
+  "error": "Service Unavailable",
+  "message": "Rate limiting service is temporarily unavailable."
 }
 ```
 
 ---
 
-## 5. Rate Limiting Headers
+## 5. Rate Limiting Headers & Window Behavior
+
+Rate limiting operates on **fixed UTC-minute windows** (`Math.floor(Date.now() / 1000 / 60)`). The request counter resets at every UTC minute boundary (`:00` seconds), not on a rolling 60-second window from the first request.
 
 Every API response returns standard rate-limiting metadata:
 
@@ -185,6 +216,11 @@ X-RateLimit-Limit: 100
 X-RateLimit-Remaining: 98
 X-RateLimit-Reset: 42
 ```
+
+- `X-RateLimit-Limit`: Maximum requests permitted per 1-minute window (100).
+- `X-RateLimit-Remaining`: Remaining request quota in the active UTC-minute window.
+- `X-RateLimit-Reset`: Number of seconds remaining until the next UTC minute boundary (`:00`).
+
 When a client is throttled, HTTP 429 includes:
 ```http
 Retry-After: 42
