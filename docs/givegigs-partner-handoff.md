@@ -259,3 +259,18 @@ Before GiveGigs can initiate live integration traffic, the following administrat
 - [ ] **Partner API Key Provisioning (Pending):** A permanent production API key must be generated and transmitted through secure credentials exchange.
 - [ ] **Demo Profile Access (Pending):** A designated consented demo worker profile will be coordinated and provisioned after partner testing arrangements are agreed. Demo profile access is currently pending.
 - [ ] **Operational Contact Alignment:** Establish engineering contact points for maintenance windows and rate-limit threshold adjustments.
+
+---
+
+## 11. Evidence Threat Model & Limitations
+
+When consuming worker evidence records and project proof URLs through the Partner API, GiveGigs should integrate with a clear understanding of SkillProof's evidence threat model and operational limitations:
+
+1. **Filtering, Not Certification:** URL allowlisting (`github.com`, `gist.github.com`, `gitlab.com`, `bitbucket.org`, `vercel.app`, `netlify.app`, etc.) is purely a syntactic and domain-level filtering mechanism, not a guarantee, certification, or endorsement of website safety, software quality, or security posture.
+2. **Authorship & Ownership Non-Proof:** An allowlisted URL (such as a GitHub repository or a deployed Vercel or Netlify application) does not in itself cryptographically or legally prove worker ownership, authorship, or code provenance.
+3. **No Remote Crawling or Execution:** SkillProof performs static schema, domain, parameter, and path validation. SkillProof does not fetch, crawl, render, execute, or inspect external remote web pages or code repositories.
+4. **External Redirect Limitations:** Static URL validation inspects submitted URLs and blocks known redirect patterns and query parameters; however, static checks cannot guarantee that an external third-party server will not subsequently redirect visitors elsewhere at runtime.
+5. **Omission Resilience:** If a previously stored project URL is unsupported, non-allowlisted, or malformed, it is omitted (`projectUrl: null`) in the API response. The worker's verified skills and issued certificates remain valid and available.
+6. **No Alternative Link Channels:** Project titles and project descriptions cannot be used as alternative channels for submitting external evidence links. Titles containing URLs are rejected at submission, and embedded links in text fields are redacted with `[external link omitted]`.
+7. **Safe External Link Handling by GiveGigs:** GiveGigs must treat all external evidence links as untrusted third-party content. GiveGigs frontends and applications must use safe link attributes—specifically `rel="noopener noreferrer nofollow"` and `target="_blank"`—when displaying project links to users.
+8. **Brand & Official Domain Clarity:** The official brand name is **SkillProof**; its official production domain is strictly **`https://skiillproof.com`** (spelled with three consecutive "i" characters).

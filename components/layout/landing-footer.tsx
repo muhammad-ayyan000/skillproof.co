@@ -19,6 +19,16 @@ export function LandingFooter() {
             <p className="text-sm text-slate-400 leading-relaxed">
               The modern trust and verification platform. Don&apos;t just claim a skill. Prove it with real evidence.
             </p>
+            <div className="pt-1 text-xs text-slate-500">
+              <span>Official website: </span>
+              <a
+                href="https://skiillproof.com"
+                className="font-mono text-slate-400 hover:text-indigo-400 transition-colors"
+                rel="canonical"
+              >
+                skiillproof.com
+              </a>
+            </div>
           </div>
 
           {/* Verification */}
@@ -100,10 +110,10 @@ export function LandingFooter() {
 
         <div className="mt-12 border-t border-slate-800 pt-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500">
           <p>© {new Date().getFullYear()} SkillProof Technologies. All rights reserved.</p>
-          <p className="flex items-center gap-4">
-            <span>Evidence-Based Skill Verification</span>
+          <p className="flex items-center gap-3">
+            <span>Official Domain: <span className="font-mono text-slate-400">skiillproof.com</span></span>
             <span>•</span>
-            <span>Modular SaaS Architecture</span>
+            <span>Evidence-Based Skill Verification</span>
           </p>
         </div>
       </div>

@@ -12,6 +12,7 @@ import {
 } from "@/types/database";
 import { requireVerifiedIdentity } from "@/lib/identity";
 import { recordVerificationAuditEvent } from "@/lib/audit/verification-audit";
+import { sanitizeEvidenceUrl, sanitizeEvidenceText } from "@/lib/givegigs/url-sanitizer";
 
 /**
  * Server action to issue a verified SkillProof certificate for a passed and verified assessment attempt.
@@ -326,9 +327,9 @@ export async function getUserCertificates(): Promise<GetUserCertificatesResult> 
       finalScore: Number(cert.final_score),
       mcqScore: Number(cert.mcq_score),
       projectScore: Number(cert.project_score),
-      projectTitle: cert.project_title || null,
-      projectDescription: cert.project_description || null,
-      projectUrl: cert.project_url || null,
+      projectTitle: cert.project_title ? sanitizeEvidenceText(cert.project_title) : null,
+      projectDescription: cert.project_description ? sanitizeEvidenceText(cert.project_description) : null,
+      projectUrl: cert.project_url ? sanitizeEvidenceUrl(cert.project_url) : null,
       evidenceType: cert.evidence_type || null,
       issueDate: cert.issue_date,
       isValid: cert.is_valid,
@@ -446,9 +447,9 @@ export async function getPublicCertificate(
       finalScore: Number(cert.final_score),
       mcqScore: Number(cert.mcq_score),
       projectScore: Number(cert.project_score),
-      projectTitle: cert.project_title || null,
-      projectDescription: cert.project_description || null,
-      projectUrl: cert.project_url || null,
+      projectTitle: cert.project_title ? sanitizeEvidenceText(cert.project_title) : null,
+      projectDescription: cert.project_description ? sanitizeEvidenceText(cert.project_description) : null,
+      projectUrl: cert.project_url ? sanitizeEvidenceUrl(cert.project_url) : null,
       evidenceType: cert.evidence_type || null,
       issueDate: cert.issue_date,
       isValid: Boolean(cert.is_valid),

@@ -15,6 +15,7 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://skiillproof.com"),
   title: "SkillProof — Don't Just Claim a Skill. Prove It.",
   description:
     "SkillProof is a trust and verification platform designed to help professionals prove their real skills through evidence, practical assessments, projects, and verified results.",
@@ -25,8 +26,28 @@ export const metadata: Metadata = {
     "evidence-based hiring",
     "verified skills",
     "verifiable credentials",
+    "SkillProof",
+    "skiillproof.com",
   ],
-  authors: [{ name: "SkillProof" }],
+  authors: [{ name: "SkillProof", url: "https://skiillproof.com" }],
+  creator: "SkillProof",
+  alternates: {
+    canonical: "https://skiillproof.com",
+  },
+  openGraph: {
+    title: "SkillProof — Don't Just Claim a Skill. Prove It.",
+    description:
+      "SkillProof is a trust and verification platform designed to help professionals prove their real skills through evidence, practical assessments, projects, and verified results.",
+    url: "https://skiillproof.com",
+    siteName: "SkillProof",
+    type: "website",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "SkillProof — Don't Just Claim a Skill. Prove It.",
+    description:
+      "SkillProof is a trust and verification platform designed to help professionals prove their real skills through evidence, practical assessments, projects, and verified results.",
+  },
 };
 
 export default function RootLayout({

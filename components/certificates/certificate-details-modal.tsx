@@ -246,7 +246,7 @@ export function CertificateDetailsModal({
                   <a
                     href={certificate.projectUrl}
                     target="_blank"
-                    rel="noopener noreferrer"
+                    rel="noopener noreferrer nofollow"
                     className="inline-flex items-center gap-1.5 text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:underline"
                   >
                     <span>View Project Artifact</span>

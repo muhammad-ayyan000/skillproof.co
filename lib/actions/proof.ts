@@ -3,7 +3,7 @@
 import { createServerSupabaseClient, createAdminSupabaseClient } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
 import { PublicProofProfile, PublicVerifiedSkill, AssessmentEvaluation } from "@/types/database";
-import { sanitizeEvidenceUrl } from "@/lib/givegigs/url-sanitizer";
+import { sanitizeEvidenceUrl, sanitizeEvidenceText } from "@/lib/givegigs/url-sanitizer";
 
 export interface ProofProfileResult {
   error: string | null;
@@ -192,8 +192,12 @@ export async function getPublicProofProfile(username: string): Promise<ProofProf
         finalScore,
         mcqScore,
         projectScore,
-        projectTitle: proof?.project_title || `${skill.name} Technical Implementation`,
-        projectDescription: proof?.project_description || "Demonstrated practical engineering competency via verified code evidence.",
+        projectTitle: sanitizeEvidenceText(
+          proof?.project_title || `${skill.name} Technical Implementation`
+        ),
+        projectDescription: sanitizeEvidenceText(
+          proof?.project_description || "Demonstrated practical engineering competency via verified code evidence."
+        ),
         projectUrl: sanitizedProjectUrl || "",
         evidenceType: proof?.evidence_type || "github_repo",
         verifiedAt: proof?.submitted_at || attempt?.submitted_at || skill.updated_at,

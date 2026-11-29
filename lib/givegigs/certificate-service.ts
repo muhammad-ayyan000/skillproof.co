@@ -1,6 +1,6 @@
 import { createAdminSupabaseClient } from "@/lib/supabase/server";
 import { _getAdminClient } from "./auth";
-import { sanitizeEvidenceUrl } from "./url-sanitizer";
+import { sanitizeEvidenceUrl, sanitizeEvidenceText } from "./url-sanitizer";
 import { GiveGigsCertificateDTO } from "./types";
 
 export interface GetGiveGigsCertificateResult {
@@ -109,8 +109,8 @@ export async function getGiveGigsCertificate(
       finalScore: Number(cert.final_score),
       mcqScore: Number(cert.mcq_score),
       projectScore: Number(cert.project_score),
-      projectTitle: cert.project_title || null,
-      projectDescription: cert.project_description || null,
+      projectTitle: cert.project_title ? sanitizeEvidenceText(cert.project_title) : null,
+      projectDescription: cert.project_description ? sanitizeEvidenceText(cert.project_description) : null,
       projectUrl: sanitizedProjectUrl,
       evidenceType: cert.evidence_type || null,
       issueDate: cert.issue_date,

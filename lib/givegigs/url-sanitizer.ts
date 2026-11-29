@@ -6,20 +6,31 @@
  * 2. Dangerous schemes (javascript:, data:, file:, vbscript:, blob:) are immediately rejected.
  * 3. Localhost, loopback (127.0.0.1, ::1), and private IP address ranges (10.x, 192.168.x, 172.16-31.x, 169.254.x) are blocked to prevent SSRF and internal network exposure.
  * 4. Permitted Host Allowlist: Only verified public developer and portfolio hosting platforms are permitted:
- *    - GitHub (*.github.com, *.github.io)
- *    - GitLab (*.gitlab.com, *.gitlab.io)
- *    - Bitbucket (*.bitbucket.org)
- *    - Vercel (*.vercel.app, vercel.com)
- *    - Behance (*.behance.net)
- *    - Dribbble (dribbble.com, *.dribbble.com)
- *    - LinkedIn (linkedin.com, *.linkedin.com)
- *    - CodePen (codepen.io, *.codepen.io)
- *    - Kaggle (kaggle.com, *.kaggle.com)
- *    - HuggingFace (huggingface.co, *.huggingface.co)
+ *    - GitHub (github.com, gist.github.com, *.github.io [single subdomain])
+ *    - GitLab (gitlab.com, *.gitlab.io [single subdomain])
+ *    - Bitbucket (bitbucket.org)
+ *    - Vercel (vercel.com, *.vercel.app [single subdomain])
+ *    - Netlify (*.netlify.app [single subdomain])
+ *    - Cloudflare Pages (*.pages.dev [single subdomain])
+ *    - CodeSandbox (codesandbox.io)
+ *    - Replit (replit.com)
+ *    - Behance (behance.net, *.behance.net [single subdomain])
+ *    - Dribbble (dribbble.com, *.dribbble.com [single subdomain])
+ *    - LinkedIn (linkedin.com, *.linkedin.com [single subdomain])
+ *    - CodePen (codepen.io)
+ *    - Kaggle (kaggle.com)
+ *    - HuggingFace (huggingface.co)
+ *
+ * IMPORTANT SECURITY NOTICE:
+ * Static URL validation mitigates common malicious link patterns, deceptive hostnames, and redirect parameters,
+ * but static analysis cannot detect remote HTTP 301/302 redirects issued by live servers on allowlisted platforms.
+ * To prevent SSRF, SkillProof intentionally never fetches or crawls remote URLs server-side.
+ * Downstream consumers MUST render external evidence links with `rel="noopener noreferrer nofollow"`.
  */
 
-const ALLOWED_DOMAIN_PATTERNS: RegExp[] = [
+export const ALLOWED_DOMAIN_PATTERNS: RegExp[] = [
   /^github\.com$/i,
+  /^gist\.github\.com$/i,
   /^[a-zA-Z0-9-]+\.github\.io$/i,
   /^gitlab\.com$/i,
   /^[a-zA-Z0-9-]+\.gitlab\.io$/i,
@@ -39,6 +50,15 @@ const ALLOWED_DOMAIN_PATTERNS: RegExp[] = [
   /^replit\.com$/i,
   /^codesandbox\.io$/i,
   /^[a-zA-Z0-9-]+\.pages\.dev$/i,
+];
+
+// Query parameter keys commonly used in open redirects
+const SUSPICIOUS_REDIRECT_KEYS: RegExp =
+  /^(?:redirect(?:_uri|_url)?|return_to|dest(?:ination)?|forward(?:_url)?|goto|next|target|url)$/i;
+
+// Paths commonly used for bounce/redirect wrappers on apex platforms
+const SUSPICIOUS_PATH_PATTERNS: RegExp[] = [
+  /^\/(?:redir|redirect|out|forward|goto)(?:\/|$)/i,
 ];
 
 /**
@@ -110,12 +130,46 @@ export function sanitizeEvidenceUrl(rawUrl: string | null | undefined): string |
     return null;
   }
 
-  // 3. Reject private, loopback, or internal IP hostnames
+  // 3. Reject punycode/IDN homograph hostnames (e.g. xn--...)
+  const hostnameLower = parsed.hostname.toLowerCase();
+  if (hostnameLower.includes("xn--")) {
+    return null;
+  }
+
+  // 4. Reject deceptive hostnames with whitespace, control chars, consecutive dots, or leading/trailing hyphens/dots
+  if (
+    /[@\s\0-\x1f\x7f]/.test(parsed.hostname) ||
+    parsed.hostname.includes("..") ||
+    /^[.-]|[.-]$/.test(parsed.hostname)
+  ) {
+    return null;
+  }
+
+  // 5. Reject private, loopback, or internal IP hostnames
   if (isPrivateOrLocalHost(parsed.hostname)) {
     return null;
   }
 
-  // 4. Verify against permitted domain allowlist
+  // 6. Reject known redirect parameters or values containing absolute/protocol-relative URLs
+  let hasSuspiciousRedirectParam = false;
+  parsed.searchParams.forEach((val, key) => {
+    if (SUSPICIOUS_REDIRECT_KEYS.test(key)) {
+      hasSuspiciousRedirectParam = true;
+    }
+    if (val && (val.startsWith("http://") || val.startsWith("https://") || val.startsWith("//"))) {
+      hasSuspiciousRedirectParam = true;
+    }
+  });
+  if (hasSuspiciousRedirectParam) {
+    return null;
+  }
+
+  // 7. Reject bounce/redirect wrapper paths
+  if (SUSPICIOUS_PATH_PATTERNS.some((p) => p.test(parsed.pathname))) {
+    return null;
+  }
+
+  // 8. Verify against permitted domain allowlist
   const isAllowedHost = ALLOWED_DOMAIN_PATTERNS.some((pattern) =>
     pattern.test(parsed.hostname)
   );
@@ -124,10 +178,61 @@ export function sanitizeEvidenceUrl(rawUrl: string | null | undefined): string |
     return null;
   }
 
-  // 5. Upgrade http to https for allowlisted hosts that support https
+  // 9. Upgrade http to https for allowlisted hosts that support https
   if (parsed.protocol === "http:") {
     parsed.protocol = "https:";
   }
 
   return parsed.toString();
+}
+
+/**
+ * Sanitizes and neutralizes unsupported or unallowlisted URLs embedded within evidence text fields (titles, descriptions).
+ *
+ * Requirements:
+ * - Scans text for URL patterns (http://, https://, www., or dangerous schemes).
+ * - Validates each URL candidate against `sanitizeEvidenceUrl()`.
+ * - If unsupported or unallowlisted, replaces with "[external link omitted]".
+ * - Leaves allowlisted URLs and non-URL text completely unchanged.
+ */
+export function sanitizeEvidenceText(rawText: string | null | undefined): string {
+  if (!rawText || typeof rawText !== "string") {
+    return "";
+  }
+
+  // Matches URLs starting with http://, https://, www., or dangerous schemes
+  const URL_REGEX = /\b(?:https?:\/\/|www\.|javascript:|data:|file:|vbscript:)[^\s<>"'{}|\\^`\[\]]+/gi;
+
+  return rawText.replace(URL_REGEX, (match) => {
+    let cleanUrl = match;
+    let trailingPunct = "";
+
+    // If ')' makes parens unbalanced, peel off trailing ')' as punctuation
+    const openParens = (cleanUrl.match(/\(/g) || []).length;
+    const closeParens = (cleanUrl.match(/\)/g) || []).length;
+    if (closeParens > openParens) {
+      const excess = closeParens - openParens;
+      const trailingClosing = cleanUrl.slice(-excess);
+      if (/^\)+$/.test(trailingClosing)) {
+        trailingPunct = trailingClosing + trailingPunct;
+        cleanUrl = cleanUrl.slice(0, -excess);
+      }
+    }
+
+    // Peel off trailing sentence punctuation (.,;:!?)
+    const punctMatch = cleanUrl.match(/[.,;:!?]+$/);
+    if (punctMatch) {
+      trailingPunct = punctMatch[0] + trailingPunct;
+      cleanUrl = cleanUrl.slice(0, -punctMatch[0].length);
+    }
+
+    const testUrl = cleanUrl.toLowerCase().startsWith("www.") ? `https://${cleanUrl}` : cleanUrl;
+    const sanitized = sanitizeEvidenceUrl(testUrl);
+
+    if (sanitized) {
+      return cleanUrl + trailingPunct;
+    }
+
+    return `[external link omitted]${trailingPunct}`;
+  });
 }

@@ -11,6 +11,7 @@ import {
 } from "../lib/givegigs/auth";
 import {
   sanitizeEvidenceUrl,
+  sanitizeEvidenceText,
 } from "../lib/givegigs/url-sanitizer";
 import {
   checkPartnerRateLimit,
@@ -70,7 +71,7 @@ describe("SkillProof × GiveGigs Phase 2 — Secure Partner API", () => {
     if (apiKey) {
       headers[GIVEGIGS_HEADER_NAME] = apiKey;
     }
-    return new NextRequest(`https://api.skillproof.com${path}`, { headers });
+    return new NextRequest(`https://skiillproof.com${path}`, { headers });
   }
 
   // Helper to build mock Supabase admin client
@@ -478,6 +479,230 @@ describe("SkillProof × GiveGigs Phase 2 — Secure Partner API", () => {
     assert.strictEqual(sanitizeEvidenceUrl("https://evil-unsupported-domain.com/hack"), null);
     assert.strictEqual(sanitizeEvidenceUrl(""), null);
     assert.strictEqual(sanitizeEvidenceUrl(null), null);
+  });
+
+  it("10a. gist.github.com is accepted as valid evidence host while maintaining strictness", () => {
+    assert.strictEqual(
+      sanitizeEvidenceUrl("https://gist.github.com/alice/1234567890abcdef"),
+      "https://gist.github.com/alice/1234567890abcdef"
+    );
+    assert.strictEqual(
+      sanitizeEvidenceUrl("http://gist.github.com/alice/1234567890abcdef"),
+      "https://gist.github.com/alice/1234567890abcdef"
+    );
+    // Disallowed gist subdomains or spoofing
+    assert.strictEqual(sanitizeEvidenceUrl("https://evil.gist.github.com/hack"), null);
+    assert.strictEqual(sanitizeEvidenceUrl("https://gist.github.com.attacker.com"), null);
+  });
+
+  it("10b. Deceptive hostnames, punycode, and redirect query parameters are strictly rejected", () => {
+    // Punycode / IDN homograph attacks
+    assert.strictEqual(sanitizeEvidenceUrl("https://xn--gthub-r4a.com/alice/project"), null);
+    assert.strictEqual(sanitizeEvidenceUrl("https://alex.xn--vercel-4ya.app/demo"), null);
+
+    // Deceptive hostname syntax
+    assert.strictEqual(sanitizeEvidenceUrl("https://.github.com/repo"), null);
+    assert.strictEqual(sanitizeEvidenceUrl("https://github.com./repo"), null);
+    assert.strictEqual(sanitizeEvidenceUrl("https://github.com..evil.com"), null);
+
+    // Redirect parameters on allowlisted hosts
+    assert.strictEqual(sanitizeEvidenceUrl("https://my-app.vercel.app?redirect=https://evil.com"), null);
+    assert.strictEqual(sanitizeEvidenceUrl("https://my-app.vercel.app?next=https://evil.com"), null);
+    assert.strictEqual(sanitizeEvidenceUrl("https://my-app.vercel.app?url=https://evil.com"), null);
+    assert.strictEqual(sanitizeEvidenceUrl("https://github.com/login?return_to=https://evil.com"), null);
+    assert.strictEqual(sanitizeEvidenceUrl("https://linkedin.com/redir?url=https://evil.com"), null);
+    assert.strictEqual(sanitizeEvidenceUrl("https://my-app.vercel.app?dest=//evil.com"), null);
+
+    // Normal query parameters on allowlisted hosts remain preserved
+    assert.strictEqual(
+      sanitizeEvidenceUrl("https://github.com/alice/project?tab=readme"),
+      "https://github.com/alice/project?tab=readme"
+    );
+    assert.strictEqual(
+      sanitizeEvidenceUrl("https://gitlab.com/alice/project?view=simple"),
+      "https://gitlab.com/alice/project?view=simple"
+    );
+  });
+
+  it("10c. sanitizeEvidenceText neutralizes unsupported URLs while preserving text and supported URLs", () => {
+    // Normal text without links
+    assert.strictEqual(
+      sanitizeEvidenceText("Implemented deterministic consensus algorithm with Raft."),
+      "Implemented deterministic consensus algorithm with Raft."
+    );
+
+    // Allowlisted URL within text is preserved
+    assert.strictEqual(
+      sanitizeEvidenceText("See repository at https://github.com/alice/raft for benchmarks."),
+      "See repository at https://github.com/alice/raft for benchmarks."
+    );
+
+    // Unsupported/malicious URL is redacted
+    assert.strictEqual(
+      sanitizeEvidenceText("Check my live demo at https://evil-phishing.com/app now."),
+      "Check my live demo at [external link omitted] now."
+    );
+
+    // URL with trailing sentence punctuation correctly preserves punctuation
+    assert.strictEqual(
+      sanitizeEvidenceText("Check out https://unsupported-site.org/hack!"),
+      "Check out [external link omitted]!"
+    );
+
+    // Dangerous schemes in text are redacted
+    assert.strictEqual(
+      sanitizeEvidenceText("Click javascript:alert(1) or data:text/html,hack"),
+      "Click [external link omitted] or [external link omitted]"
+    );
+  });
+
+  it("10d. [static] assessments.ts enforces title and description URL restrictions on submission", () => {
+    const fs = require("fs");
+    const path = require("path");
+    const source = fs.readFileSync(path.join(process.cwd(), "lib", "actions", "assessments.ts"), "utf8");
+
+    assert.ok(
+      source.includes("proof.project_title") && source.includes("Project title must not contain URLs"),
+      "assessments.ts must reject titles containing URLs"
+    );
+    assert.ok(
+      source.includes("proof.project_description") && source.includes("Project description must not contain external URLs"),
+      "assessments.ts must reject descriptions containing unapproved external URLs"
+    );
+  });
+
+  it("10e. Non-allowlisted stored project URLs preserve verified skill and certificate validity with null projectUrl", async () => {
+    const workerWithUnsupportedUrl = {
+      user_id: "usr_unsupported",
+      username: "bob_dev",
+      full_name: "Bob Developer",
+      headline: "Backend Engineer",
+      bio: "Systems programmer",
+      is_public: true,
+      givegigs_opt_in: true,
+    };
+
+    const mockDb = createMockAdminClient({
+      profiles: [workerWithUnsupportedUrl],
+      skills: [
+        {
+          id: "skill_unsupported",
+          user_id: "usr_unsupported",
+          name: "Rust Core",
+          category: "Backend Systems",
+          score: 90,
+          status: "verified",
+          updated_at: "2026-10-01T00:00:00.000Z",
+        },
+      ],
+      attempts: [
+        {
+          skill_id: "skill_unsupported",
+          user_id: "usr_unsupported",
+          status: "passed",
+          evaluation: {
+            score: 90,
+            final_verification_score: 90,
+            project_proof: {
+              project_title: "Rust Engine https://evil.com/leak",
+              project_description: "Built a fast engine. Visit https://evil-unsupported.org/demo for more.",
+              project_url: "https://evil-unsupported.org/demo",
+              evidence_type: "github_repo",
+              submitted_at: "2026-10-01T00:00:00.000Z",
+            },
+            project_verification: {
+              overall_project_score: 90,
+            },
+          },
+          submitted_at: "2026-10-01T00:00:00.000Z",
+          updated_at: "2026-10-01T00:00:00.000Z",
+        },
+      ],
+      certificates: [
+        {
+          certificate_number: "SP-2026-UNSUPPORTED",
+          user_id: "usr_unsupported",
+          skill_id: "skill_unsupported",
+          skill_name: "Rust Core",
+          category: "Backend Systems",
+          final_score: 90,
+          mcq_score: 90,
+          project_score: 90,
+          project_title: "Rust Engine https://evil.com/leak",
+          project_description: "Built a fast engine. Visit https://evil-unsupported.org/demo for more.",
+          project_url: "https://evil-unsupported.org/demo",
+          evidence_type: "github_repo",
+          issue_date: "2026-10-01T00:00:00.000Z",
+          is_valid: true,
+        },
+      ],
+    });
+
+    // 1. Verify GiveGigs worker profile returns 200 with skill intact, projectUrl null, and description sanitized
+    const profileResult = await getGiveGigsWorkerProfile("bob_dev", mockDb);
+    assert.strictEqual(profileResult.success, true);
+    assert.ok(profileResult.worker);
+    assert.strictEqual(profileResult.worker.verifiedSkills.length, 1);
+    const verifiedSkill = profileResult.worker.verifiedSkills[0];
+    assert.strictEqual(verifiedSkill.verificationStatus, "verified");
+    assert.strictEqual(verifiedSkill.projectUrl, null, "Unsupported URL must be converted to null");
+    assert.ok(
+      verifiedSkill.projectTitle.includes("[external link omitted]"),
+      "Unsupported link in title must be redacted"
+    );
+    assert.ok(
+      verifiedSkill.projectDescription.includes("[external link omitted]"),
+      "Unsupported link in description must be redacted"
+    );
+
+    // 2. Verify GiveGigs certificate returns 200 with status valid, projectUrl null, and description sanitized
+    const certResult = await getGiveGigsCertificate("SP-2026-UNSUPPORTED", mockDb);
+    assert.strictEqual(certResult.success, true);
+    assert.ok(certResult.certificate);
+    assert.strictEqual(certResult.certificate.status, "valid");
+    assert.strictEqual(certResult.certificate.projectUrl, null, "Unsupported URL must be converted to null");
+    assert.ok(
+      certResult.certificate.projectTitle?.includes("[external link omitted]"),
+      "Unsupported link in title must be redacted"
+    );
+    assert.ok(
+      certResult.certificate.projectDescription?.includes("[external link omitted]"),
+      "Unsupported link in description must be redacted"
+    );
+  });
+
+  it("10f. Brand and official domain clarity: skiillproof.com domain and SkillProof brand name", () => {
+    const fs = require("fs");
+    const path = require("path");
+
+    // Root layout metadataBase
+    const layoutSource = fs.readFileSync(path.join(process.cwd(), "app", "layout.tsx"), "utf8");
+    assert.ok(
+      layoutSource.includes('metadataBase: new URL("https://skiillproof.com")'),
+      "app/layout.tsx must configure metadataBase with https://skiillproof.com"
+    );
+    assert.ok(
+      layoutSource.includes("SkillProof"),
+      "Brand name must be SkillProof"
+    );
+
+    // Footer brand & domain
+    const footerSource = fs.readFileSync(path.join(process.cwd(), "components", "layout", "landing-footer.tsx"), "utf8");
+    assert.ok(
+      footerSource.includes("skiillproof.com"),
+      "landing-footer.tsx must identify skiillproof.com as official domain"
+    );
+    assert.ok(
+      footerSource.includes("SkillProof"),
+      "landing-footer.tsx must maintain SkillProof brand name"
+    );
+
+    // Proof page canonical
+    const proofSource = fs.readFileSync(path.join(process.cwd(), "app", "proof", "[username]", "page.tsx"), "utf8");
+    assert.ok(
+      proofSource.includes("https://skiillproof.com/proof/"),
+      "proof/[username]/page.tsx must use https://skiillproof.com for canonical metadata"
+    );
   });
 
   // =========================================================================
@@ -1233,5 +1458,347 @@ describe("SkillProof × GiveGigs Phase 2 — Secure Partner API", () => {
         `Route response body for certificate must not leak: ${term}`
       );
     }
+  });
+
+  // =========================================================================
+  // Section 11 — Step 2: API, Public Profile & Partner Documentation Regression Suite
+  // =========================================================================
+
+  describe("Step 2: API, Public Profile & Partner Documentation Regression Suite", () => {
+    const fs = require("fs");
+    const path = require("path");
+
+    it("STEP2-01. GiveGigs profile response with unsupported stored project URL converts to null while skill remains verified", async () => {
+      const workerWithBadUrl = {
+        user_id: "usr_bad_url_worker",
+        username: "clara_dev",
+        full_name: "Clara Developer",
+        headline: "Cloud Architect",
+        bio: "Specializing in distributed storage",
+        is_public: true,
+        givegigs_opt_in: true,
+      };
+
+      const mockDb = createMockAdminClient({
+        profiles: [workerWithBadUrl],
+        skills: [
+          {
+            id: "skill_clara_1",
+            user_id: "usr_bad_url_worker",
+            name: "Cloud Architecture",
+            category: "Cloud Systems",
+            score: 94,
+            status: "verified",
+            updated_at: "2026-11-01T00:00:00.000Z",
+          },
+        ],
+        attempts: [
+          {
+            skill_id: "skill_clara_1",
+            user_id: "usr_bad_url_worker",
+            status: "passed",
+            evaluation: {
+              score: 94,
+              final_verification_score: 94,
+              project_proof: {
+                project_title: "Cloud Migration Pipeline",
+                project_description: "Automated container deployment cluster.",
+                project_url: "https://untrusted-personal-blog.io/my-pipeline",
+                evidence_type: "github_repo",
+                submitted_at: "2026-11-01T00:00:00.000Z",
+              },
+              project_verification: {
+                overall_project_score: 94,
+              },
+            },
+            submitted_at: "2026-11-01T00:00:00.000Z",
+            updated_at: "2026-11-01T00:00:00.000Z",
+          },
+        ],
+        certificates: [
+          {
+            certificate_number: "SP-2026-CLARA-CLOUD",
+            user_id: "usr_bad_url_worker",
+            skill_id: "skill_clara_1",
+            skill_name: "Cloud Architecture",
+            category: "Cloud Systems",
+            final_score: 94,
+            mcq_score: 94,
+            project_score: 94,
+            project_title: "Cloud Migration Pipeline",
+            project_description: "Automated container deployment cluster.",
+            project_url: "https://untrusted-personal-blog.io/my-pipeline",
+            evidence_type: "github_repo",
+            issue_date: "2026-11-01T00:00:00.000Z",
+            is_valid: true,
+          },
+        ],
+      });
+
+      const profileResult = await getGiveGigsWorkerProfile("clara_dev", mockDb);
+      assert.strictEqual(profileResult.success, true);
+      assert.ok(profileResult.worker);
+      assert.strictEqual(profileResult.worker.verifiedSkills.length, 1);
+      const skill = profileResult.worker.verifiedSkills[0];
+      assert.strictEqual(skill.verificationStatus, "verified");
+      assert.strictEqual(skill.projectUrl, null, "Unsupported URL must be converted to null");
+      assert.strictEqual(skill.certificateNumber, "SP-2026-CLARA-CLOUD");
+      assert.strictEqual(skill.finalScore, 94);
+    });
+
+    it("STEP2-02. GiveGigs certificate response with unsupported stored project URL converts to null while certificate remains valid", async () => {
+      const workerWithBadUrl = {
+        user_id: "usr_cert_bad_url",
+        username: "david_dev",
+        full_name: "David Developer",
+        is_public: true,
+        givegigs_opt_in: true,
+      };
+
+      const mockDb = createMockAdminClient({
+        profiles: [workerWithBadUrl],
+        certificates: [
+          {
+            certificate_number: "SP-2026-DAVID-K8S",
+            user_id: "usr_cert_bad_url",
+            skill_name: "Kubernetes Orchestration",
+            category: "DevOps & SRE",
+            final_score: 91,
+            mcq_score: 90,
+            project_score: 92,
+            project_title: "K8s Mesh Controller",
+            project_description: "Custom operator for ingress synchronization.",
+            project_url: "https://suspicious-domain.xyz/repo",
+            evidence_type: "github_repo",
+            issue_date: "2026-10-15T00:00:00.000Z",
+            is_valid: true,
+          },
+        ],
+      });
+
+      const certResult = await getGiveGigsCertificate("SP-2026-DAVID-K8S", mockDb);
+      assert.strictEqual(certResult.success, true);
+      assert.ok(certResult.certificate);
+      assert.strictEqual(certResult.certificate.status, "valid");
+      assert.strictEqual(certResult.certificate.certificateNumber, "SP-2026-DAVID-K8S");
+      assert.strictEqual(certResult.certificate.recipientName, "David Developer");
+      assert.strictEqual(certResult.certificate.projectUrl, null, "Unsupported URL must be null");
+      assert.strictEqual(certResult.certificate.finalScore, 91);
+    });
+
+    it("STEP2-03. No unsupported URLs leak through title, description, or alternate response fields in DTOs", async () => {
+      const workerWithLeaks = {
+        user_id: "usr_leak_test",
+        username: "elena_dev",
+        full_name: "Elena Developer",
+        headline: "Senior SRE",
+        bio: "Bio text",
+        is_public: true,
+        givegigs_opt_in: true,
+      };
+
+      const mockDb = createMockAdminClient({
+        profiles: [workerWithLeaks],
+        skills: [
+          {
+            id: "skill_leak_1",
+            user_id: "usr_leak_test",
+            name: "Systems Engineering",
+            category: "Infrastructure",
+            score: 88,
+            status: "verified",
+            updated_at: "2026-11-10T00:00:00.000Z",
+          },
+        ],
+        attempts: [
+          {
+            skill_id: "skill_leak_1",
+            user_id: "usr_leak_test",
+            status: "passed",
+            evaluation: {
+              score: 88,
+              final_verification_score: 88,
+              project_proof: {
+                project_title: "Project http://leak-title.evil.com/payload in title",
+                project_description: "Engineered tool. View https://malicious-redirect.com/target in desc.",
+                project_url: "https://malicious-redirect.com/target",
+                evidence_type: "github_repo",
+                submitted_at: "2026-11-10T00:00:00.000Z",
+              },
+              project_verification: { overall_project_score: 88 },
+            },
+            submitted_at: "2026-11-10T00:00:00.000Z",
+            updated_at: "2026-11-10T00:00:00.000Z",
+          },
+        ],
+        certificates: [
+          {
+            certificate_number: "SP-2026-ELENA-SYS",
+            user_id: "usr_leak_test",
+            skill_id: "skill_leak_1",
+            skill_name: "Systems Engineering",
+            category: "Infrastructure",
+            final_score: 88,
+            mcq_score: 88,
+            project_score: 88,
+            project_title: "Project http://leak-title.evil.com/payload in title",
+            project_description: "Engineered tool. View https://malicious-redirect.com/target in desc.",
+            project_url: "https://malicious-redirect.com/target",
+            evidence_type: "github_repo",
+            issue_date: "2026-11-10T00:00:00.000Z",
+            is_valid: true,
+          },
+        ],
+      });
+
+      const profileRes = await getGiveGigsWorkerProfile("elena_dev", mockDb);
+      assert.strictEqual(profileRes.success, true);
+      const profileJson = JSON.stringify(profileRes.worker);
+      assert.strictEqual(profileJson.includes("leak-title.evil.com"), false);
+      assert.strictEqual(profileJson.includes("malicious-redirect.com"), false);
+      assert.strictEqual(profileJson.includes("[external link omitted]"), true);
+
+      const certRes = await getGiveGigsCertificate("SP-2026-ELENA-SYS", mockDb);
+      assert.strictEqual(certRes.success, true);
+      const certJson = JSON.stringify(certRes.certificate);
+      assert.strictEqual(certJson.includes("leak-title.evil.com"), false);
+      assert.strictEqual(certJson.includes("malicious-redirect.com"), false);
+      assert.strictEqual(certJson.includes("[external link omitted]"), true);
+    });
+
+    it("STEP2-04. Existing API response contract compatibility (GiveGigsProfileResponse and GiveGigsCertificateResponse schemas)", async () => {
+      const mockDb = createMockAdminClient({
+        profiles: [mockPublicConsentingWorker],
+        skills: mockSkills,
+        attempts: mockAttempts,
+        certificates: mockCerts,
+      });
+
+      // 1. Profile response contract
+      const profileResult = await getGiveGigsWorkerProfile("alice_dev", mockDb);
+      assert.strictEqual(profileResult.success, true);
+      assert.strictEqual(typeof profileResult.worker, "object");
+      const worker = profileResult.worker!;
+      assert.strictEqual(typeof worker.username, "string");
+      assert.strictEqual(typeof worker.fullName, "string");
+      assert.strictEqual(typeof worker.headline, "string");
+      assert.strictEqual(typeof worker.bio, "string");
+      assert.ok(Array.isArray(worker.verifiedSkills));
+
+      const firstSkill = worker.verifiedSkills[0];
+      assert.strictEqual(typeof firstSkill.name, "string");
+      assert.strictEqual(typeof firstSkill.category, "string");
+      assert.strictEqual(firstSkill.verificationStatus, "verified");
+      assert.strictEqual(typeof firstSkill.finalScore, "number");
+      assert.strictEqual(typeof firstSkill.mcqScore, "number");
+      assert.strictEqual(typeof firstSkill.projectScore, "number");
+      assert.strictEqual(typeof firstSkill.projectTitle, "string");
+      assert.strictEqual(typeof firstSkill.projectDescription, "string");
+      assert.ok(firstSkill.projectUrl === null || typeof firstSkill.projectUrl === "string");
+      assert.strictEqual(typeof firstSkill.evidenceType, "string");
+      assert.strictEqual(typeof firstSkill.verifiedAt, "string");
+      assert.ok(firstSkill.certificateNumber === null || typeof firstSkill.certificateNumber === "string");
+
+      // 2. Certificate response contract
+      const certResult = await getGiveGigsCertificate("SP-2026-RUST1234", mockDb);
+      assert.strictEqual(certResult.success, true);
+      assert.strictEqual(typeof certResult.certificate, "object");
+      const cert = certResult.certificate!;
+      assert.strictEqual(typeof cert.certificateNumber, "string");
+      assert.strictEqual(typeof cert.recipientName, "string");
+      assert.strictEqual(typeof cert.skillName, "string");
+      assert.strictEqual(typeof cert.category, "string");
+      assert.strictEqual(typeof cert.finalScore, "number");
+      assert.strictEqual(typeof cert.mcqScore, "number");
+      assert.strictEqual(typeof cert.projectScore, "number");
+      assert.ok(cert.projectTitle === null || typeof cert.projectTitle === "string");
+      assert.ok(cert.projectDescription === null || typeof cert.projectDescription === "string");
+      assert.ok(cert.projectUrl === null || typeof cert.projectUrl === "string");
+      assert.ok(cert.evidenceType === null || typeof cert.evidenceType === "string");
+      assert.strictEqual(typeof cert.issueDate, "string");
+      assert.strictEqual(cert.status, "valid");
+    });
+
+    it("STEP2-05. Safe external link attributes (rel=\"noopener noreferrer nofollow\") enforced across UI components", () => {
+      const publicProfileSource = fs.readFileSync(
+        path.join(process.cwd(), "components", "proof", "public-proof-profile-client.tsx"),
+        "utf8"
+      );
+      assert.ok(
+        publicProfileSource.includes('rel="noopener noreferrer nofollow"'),
+        "public-proof-profile-client.tsx must use rel=\"noopener noreferrer nofollow\" for external evidence links"
+      );
+
+      const publicCertSource = fs.readFileSync(
+        path.join(process.cwd(), "components", "certificates", "public-certificate-viewer.tsx"),
+        "utf8"
+      );
+      assert.ok(
+        publicCertSource.includes('rel="noopener noreferrer nofollow"'),
+        "public-certificate-viewer.tsx must use rel=\"noopener noreferrer nofollow\" for external evidence links"
+      );
+
+      const certModalSource = fs.readFileSync(
+        path.join(process.cwd(), "components", "certificates", "certificate-details-modal.tsx"),
+        "utf8"
+      );
+      assert.ok(
+        certModalSource.includes('rel="noopener noreferrer nofollow"'),
+        "certificate-details-modal.tsx must use rel=\"noopener noreferrer nofollow\" for project links"
+      );
+
+      const proofDetailsSource = fs.readFileSync(
+        path.join(process.cwd(), "components", "proof", "proof-details.tsx"),
+        "utf8"
+      );
+      assert.ok(
+        proofDetailsSource.includes('rel="noopener noreferrer nofollow"'),
+        "proof-details.tsx must use rel=\"noopener noreferrer nofollow\" for project links"
+      );
+    });
+
+    it("STEP2-06. Partner documentation contains required Evidence Threat Model & Limitations section across both docs", () => {
+      const apiDoc = fs.readFileSync(path.join(process.cwd(), "docs", "givegigs-partner-api.md"), "utf8");
+      const handoffDoc = fs.readFileSync(path.join(process.cwd(), "docs", "givegigs-partner-handoff.md"), "utf8");
+
+      for (const [name, doc] of [["givegigs-partner-api.md", apiDoc], ["givegigs-partner-handoff.md", handoffDoc]]) {
+        assert.ok(
+          doc.includes("Evidence Threat Model & Limitations"),
+          `${name} must include section 'Evidence Threat Model & Limitations'`
+        );
+        assert.ok(
+          doc.includes("Filtering, Not Certification"),
+          `${name} must document item 1: Filtering, Not Certification`
+        );
+        assert.ok(
+          doc.includes("Authorship & Ownership Non-Proof"),
+          `${name} must document item 2: Authorship & Ownership Non-Proof`
+        );
+        assert.ok(
+          doc.includes("No Remote Crawling or Execution"),
+          `${name} must document item 3: No Remote Crawling or Execution`
+        );
+        assert.ok(
+          doc.includes("External Redirect Limitations"),
+          `${name} must document item 4: External Redirect Limitations`
+        );
+        assert.ok(
+          doc.includes("Omission Resilience"),
+          `${name} must document item 5: Omission Resilience`
+        );
+        assert.ok(
+          doc.includes("No Alternative Link Channels"),
+          `${name} must document item 6: No Alternative Link Channels`
+        );
+        assert.ok(
+          doc.includes('rel="noopener noreferrer nofollow"'),
+          `${name} must document item 7: Safe External Link Handling with rel="noopener noreferrer nofollow"`
+        );
+        assert.ok(
+          doc.includes("skiillproof.com"),
+          `${name} must document item 8: Official domain skiillproof.com`
+        );
+      }
+    });
   });
 });

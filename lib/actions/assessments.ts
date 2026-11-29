@@ -817,11 +817,37 @@ export async function submitProjectProof(
     return { error: "Please provide a valid project title.", success: false };
   }
 
+  // Reject project titles containing URL schemes or www. links
+  if (/\b(?:https?:\/\/|www\.|javascript:|data:|file:|ftp:)/i.test(proof.project_title)) {
+    return {
+      error: "Project title must not contain URLs or web links. Please provide a concise title and place repository or portfolio links in the designated Project URL field.",
+      success: false,
+    };
+  }
+
   if (!proof.project_description?.trim() || proof.project_description.trim().length < 10) {
     return {
       error: "Please provide a project description detailing your technical implementation (at least 10 characters).",
       success: false,
     };
+  }
+
+  // Reject new project descriptions containing URLs outside the designated project URL field
+  const descUrlMatches = proof.project_description.match(
+    /\b(?:https?:\/\/|www\.|javascript:|data:|file:|ftp:)[^\s<>"'{}|\\^`\[\]]+/gi
+  );
+  if (descUrlMatches && descUrlMatches.length > 0) {
+    const designatedUrl = proof.project_url?.trim().toLowerCase() || "";
+    for (const rawUrl of descUrlMatches) {
+      const cleanUrl = rawUrl.replace(/[.,;:!?)]+$/, "");
+      const normalizedUrl = cleanUrl.toLowerCase().startsWith("www.") ? `https://${cleanUrl.toLowerCase()}` : cleanUrl.toLowerCase();
+      if (!sanitizeEvidenceUrl(normalizedUrl) || (designatedUrl && normalizedUrl !== designatedUrl && !normalizedUrl.startsWith(designatedUrl))) {
+        return {
+          error: "Project description must not contain external URLs outside the designated Project URL field. Please describe your technical implementation here and place links exclusively in the Project URL field.",
+          success: false,
+        };
+      }
+    }
   }
 
   if (!proof.project_url?.trim()) {

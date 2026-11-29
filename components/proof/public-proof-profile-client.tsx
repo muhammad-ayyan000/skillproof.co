@@ -534,7 +534,7 @@ export function PublicProofProfileClient({
                               <a
                                 href={skill.projectUrl}
                                 target="_blank"
-                                rel="noopener noreferrer"
+                                rel="noopener noreferrer nofollow"
                                 className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 hover:text-indigo-700 dark:text-indigo-400 shrink-0"
                               >
                                 View Project Link <ExternalLink className="h-3.5 w-3.5" />

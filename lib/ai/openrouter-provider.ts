@@ -378,7 +378,7 @@ Generate EXACTLY ${questionCount} questions meeting every competency allocation.
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${apiKey.trim()}`,
-          "HTTP-Referer": "https://skillproof.dev",
+          "HTTP-Referer": "https://skiillproof.com",
           "X-Title": "SkillProof Assessment Engine",
         },
         body: JSON.stringify({
@@ -692,7 +692,7 @@ Return ONLY a strict JSON object with NO markdown wrapping:
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${apiKey.trim()}`,
-          "HTTP-Referer": "https://skillproof.dev",
+          "HTTP-Referer": "https://skiillproof.com",
           "X-Title": "SkillProof Assessment Engine",
         },
         body: JSON.stringify({

@@ -152,10 +152,10 @@ export function ProfileForm({ initialProfile }: ProfileFormProps) {
               <div>
                 <span className="font-semibold text-slate-700 dark:text-slate-200">Public URL:</span>
                 <p className="font-mono text-slate-500 dark:text-slate-400 text-[11px] mt-0.5 break-all">
-                  https://skillproof.dev/p/{displayUsername}
+                  https://skiillproof.com/proof/{displayUsername}
                 </p>
                 <span className="text-[10px] text-slate-400 dark:text-slate-500 block mt-0.5">
-                  (Public profile rendering coming soon)
+                  (Public proof profile link)
                 </span>
               </div>
               <div>

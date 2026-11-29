@@ -383,7 +383,7 @@ export function PublicCertificateViewer({
                       <a
                         href={cert.projectUrl}
                         target="_blank"
-                        rel="noopener noreferrer"
+                        rel="noopener noreferrer nofollow"
                         className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 underline underline-offset-4"
                       >
                         <span>Inspect Public Project Evidence</span>

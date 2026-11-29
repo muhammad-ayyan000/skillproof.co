@@ -102,7 +102,7 @@ function EvidenceCard({
               <a
                 href={item.url}
                 target="_blank"
-                rel="noopener noreferrer"
+                rel="noopener noreferrer nofollow"
                 className="text-sm font-semibold text-slate-900 dark:text-slate-100 hover:text-indigo-700 dark:hover:text-indigo-400 truncate block transition-colors"
               >
                 {item.title}
@@ -121,7 +121,7 @@ function EvidenceCard({
         <a
           href={item.url}
           target="_blank"
-          rel="noopener noreferrer"
+          rel="noopener noreferrer nofollow"
           className="shrink-0 text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors"
         >
           <ExternalLink className="h-4 w-4" />

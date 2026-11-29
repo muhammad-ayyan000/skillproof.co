@@ -1,6 +1,6 @@
 import { createAdminSupabaseClient } from "@/lib/supabase/server";
 import { _getAdminClient } from "./auth";
-import { sanitizeEvidenceUrl } from "./url-sanitizer";
+import { sanitizeEvidenceUrl, sanitizeEvidenceText } from "./url-sanitizer";
 import { GiveGigsWorkerProfileDTO, GiveGigsVerifiedSkillDTO } from "./types";
 import { AssessmentEvaluation } from "@/types/database";
 
@@ -157,10 +157,13 @@ export async function getGiveGigsWorkerProfile(
           finalScore,
           mcqScore,
           projectScore,
-          projectTitle: proof?.project_title || `${skill.name} Technical Implementation`,
-          projectDescription:
+          projectTitle: sanitizeEvidenceText(
+            proof?.project_title || `${skill.name} Technical Implementation`
+          ),
+          projectDescription: sanitizeEvidenceText(
             proof?.project_description ||
-            "Demonstrated practical engineering competency via verified code evidence.",
+            "Demonstrated practical engineering competency via verified code evidence."
+          ),
           projectUrl: sanitizedUrl,
           evidenceType: proof?.evidence_type || "github_repo",
           verifiedAt: proof?.submitted_at || attempt?.submitted_at || skill.updated_at,

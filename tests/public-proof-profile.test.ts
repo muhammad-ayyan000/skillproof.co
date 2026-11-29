@@ -1010,8 +1010,47 @@ describe("Requirement 11 — Public SkillProof Profile & Public Proof Surface", 
         "client component must strictly enforce https:// prefix before rendering <a> tag"
       );
       assert.ok(
-        clientSource.includes('rel="noopener noreferrer"'),
-        "client component must maintain rel='noopener noreferrer' on external links"
+        /rel="noopener noreferrer(\s+nofollow)?"/.test(clientSource),
+        "client component must maintain rel='noopener noreferrer' (with optional 'nofollow') on external links"
+      );
+    });
+
+    it("65a. [FIX 1] gist.github.com is accepted, while punycode and redirect query params are rejected", () => {
+      const { sanitizeEvidenceUrl } = require("../lib/givegigs/url-sanitizer");
+      assert.strictEqual(
+        sanitizeEvidenceUrl("https://gist.github.com/alexdev/1234567890abcdef"),
+        "https://gist.github.com/alexdev/1234567890abcdef"
+      );
+      assert.strictEqual(
+        sanitizeEvidenceUrl("https://alexdev.vercel.app?redirect=https://evil.com"),
+        null
+      );
+      assert.strictEqual(
+        sanitizeEvidenceUrl("https://xn--gthub-r4a.com/alexdev/repo"),
+        null
+      );
+    });
+
+    it("65b. [FIX 1] sanitizeEvidenceText redacts unallowlisted URLs in legacy descriptions", () => {
+      const { sanitizeEvidenceText } = require("../lib/givegigs/url-sanitizer");
+      const clean = sanitizeEvidenceText("Built with Go. Check out https://evil-phishing.org/demo!");
+      assert.strictEqual(clean, "Built with Go. Check out [external link omitted]!");
+
+      const preserved = sanitizeEvidenceText("Source at https://github.com/alexdev/repo.");
+      assert.strictEqual(preserved, "Source at https://github.com/alexdev/repo.");
+    });
+
+    it("65c. [FIX 1 static] proof.ts applies sanitizeEvidenceText to public evidence text fields", () => {
+      const fs = require("fs");
+      const path = require("path");
+      const proofSource = fs.readFileSync(path.join(process.cwd(), "lib", "actions", "proof.ts"), "utf8");
+      assert.ok(
+        /sanitizeEvidenceText\(\s*proof\?\.project_title/.test(proofSource),
+        "proof.ts must sanitize project_title with sanitizeEvidenceText"
+      );
+      assert.ok(
+        /sanitizeEvidenceText\(\s*proof\?\.project_description/.test(proofSource),
+        "proof.ts must sanitize project_description with sanitizeEvidenceText"
       );
     });
   });

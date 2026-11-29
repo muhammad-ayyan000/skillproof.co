@@ -12,9 +12,27 @@ export async function generateMetadata({
   params,
 }: CertificatePageProps): Promise<Metadata> {
   const certNumber = params.certificateNumber;
+  const canonicalUrl = `https://skiillproof.com/certificates/${certNumber}`;
+  const title = `Verify SkillProof Certificate (${certNumber}) | SkillProof`;
+  const description = "Verify an evidence-backed SkillProof certificate.";
+
   return {
-    title: `Verify SkillProof Certificate (${certNumber}) | SkillProof`,
-    description: "Verify an evidence-backed SkillProof certificate.",
+    title,
+    description,
+    alternates: {
+      canonical: canonicalUrl,
+    },
+    openGraph: {
+      title,
+      description,
+      url: canonicalUrl,
+      type: "article",
+    },
+    twitter: {
+      card: "summary_large_image",
+      title,
+      description,
+    },
   };
 }
 

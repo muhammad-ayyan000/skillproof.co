@@ -25,14 +25,20 @@ export async function generateMetadata({
     ? `View verified skills, code proof evaluations, and trust records for ${displayName} on SkillProof. Don't just claim a skill. Prove it.`
     : `SkillProof profile for @${username}. This profile is currently private.`;
 
+  const canonicalUrl = `https://skiillproof.com/proof/${username}`;
+
   return {
     title,
     description,
+    alternates: {
+      canonical: canonicalUrl,
+    },
     openGraph: {
       title,
       description,
       type: "profile",
       username,
+      url: canonicalUrl,
     },
     twitter: {
       card: "summary_large_image",

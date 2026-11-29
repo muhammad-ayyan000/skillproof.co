@@ -248,7 +248,7 @@ export function SkillProofDialog({
                               <a
                                 href={ev.url}
                                 target="_blank"
-                                rel="noopener noreferrer"
+                                rel="noopener noreferrer nofollow"
                                 className="text-sm font-semibold text-slate-900 hover:text-indigo-600 dark:text-slate-100 dark:hover:text-indigo-400 truncate transition-colors"
                               >
                                 {ev.title}
